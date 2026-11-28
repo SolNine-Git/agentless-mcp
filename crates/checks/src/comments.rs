@@ -13,6 +13,7 @@ use syntax::{FieldId, KindSet, Language, NodeId, Parsed};
 use crate::error::Error;
 use crate::finding::{CheckGap, CommentKey, Detail, Finding, PairFinding, Severity};
 use crate::finding::{not_checked, sorted};
+use crate::fresh::fresh_by;
 use crate::observed::{CommentState, Observed, Outcome};
 use crate::pair::{Pair, Read, Side, each_pair};
 
@@ -95,6 +96,7 @@ struct Compiled {
     head: Head,
     directive: Option<Regex>,
     banner: Regex,
+    header: bool,
     markers: Markers,
     docs: Option<Docs>,
     suppression: Option<Suppression>,
@@ -156,6 +158,7 @@ fn compile(language: Language, rules: &CommentRules) -> Option<Compiled> {
         head,
         directive,
         banner,
+        header,
     } = runs;
     Some(Compiled {
         line: regex(line),
@@ -164,6 +167,7 @@ fn compile(language: Language, rules: &CommentRules) -> Option<Compiled> {
         head,
         directive: directive.map(regex),
         banner: regex(banner),
+        header,
         markers: Markers {
             outer: language.kinds(&["outer_doc_comment_marker"]),
             inner: language.kinds(&["inner_doc_comment_marker"]),
@@ -249,31 +253,13 @@ fn compare(pair: &Pair, language: Language, compiled: &Compiled) -> Result<Compa
             key: found.key.clone(),
         })
         .collect();
-    let fresh = fresh(&old, new)
-        .into_iter()
-        .map(|found| finding(path, found))
-        .collect();
+    let fresh = fresh_by(&old, new, |found| {
+        (found.rule.to_owned(), found.key.clone())
+    })
+    .into_iter()
+    .map(|found| finding(path, found))
+    .collect();
     Ok(Compared { fresh, states })
-}
-
-// The new findings whose key the old text does not hold as many times, in the new text's order.
-fn fresh(old: &[Found], new: Vec<Found>) -> Vec<Found> {
-    let mut carried: HashMap<&str, HashMap<&str, usize>> = HashMap::new();
-    for found in old {
-        let keys = carried.entry(found.rule).or_default();
-        *keys.entry(&found.key).or_default() += 1;
-    }
-    let mut kept = Vec::new();
-    for found in new {
-        let keys = carried.get_mut(found.rule);
-        let count = keys.and_then(|keys| keys.get_mut(found.key.as_str()));
-        if let Some(count) = count.filter(|count| **count > 0) {
-            *count -= 1;
-        } else {
-            kept.push(found);
-        }
-    }
-    kept
 }
 
 fn finding(path: &str, found: Found) -> PairFinding {
@@ -525,7 +511,21 @@ fn line_runs(comments: &[Comment<'_>], compiled: &Compiled) -> Vec<Found> {
     if current.len() > MAX_COMMENT_LINES {
         runs.push(current);
     }
-    runs.into_iter().map(|run| run_finding(&run)).collect()
+    runs.into_iter()
+        .filter(|run| !(compiled.header && starts_header(run, comments)))
+        .map(|run| run_finding(&run))
+        .collect()
+}
+
+fn starts_header(run: &[&Comment<'_>], comments: &[Comment<'_>]) -> bool {
+    let shebang = comments
+        .iter()
+        .any(|comment| comment.line == 1 && comment.text.starts_with("#!"));
+    match run[0].line {
+        1 => true,
+        2 => shebang,
+        _ => false,
+    }
 }
 
 fn run_finding(run: &[&Comment<'_>]) -> Found {

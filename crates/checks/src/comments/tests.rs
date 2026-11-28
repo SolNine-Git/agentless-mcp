@@ -455,9 +455,9 @@ const RUN_CASES: &[ShapeCase] = &[
     ShapeCase {
         path: "src/a.sh",
         old: "x=1\n",
-        new: "# one\n# two\n# three\nx=1\n",
+        new: "x=1\n# one\n# two\n# three\n",
         expected: &[(
-            1,
+            2,
             "run",
             "# one\n# two\n# three",
             "3-line comment; why-comments run 1-2 lines",
@@ -590,6 +590,18 @@ const EXEMPT_CASES: &[ShapeCase] = &[
     ShapeCase {
         path: "src/a.sh",
         old: "x=1\n",
+        new: "#!/bin/bash\n# one\n# two\n# three\nx=1\n",
+        expected: &[],
+    },
+    ShapeCase {
+        path: "src/a.sh",
+        old: "x=1\n",
+        new: "# one\n# two\n# three\nx=1\n",
+        expected: &[],
+    },
+    ShapeCase {
+        path: "src/a.sh",
+        old: "x=1\n",
         new: "#!/bin/bash\n# shellcheck source=lib.sh\nx=1\n",
         expected: &[],
     },
@@ -628,6 +640,42 @@ const EXEMPT_CASES: &[ShapeCase] = &[
         old: "local x = 1\n",
         new: "--- one\n--- two\n--- three\nlocal x = 1\n",
         expected: &[],
+    },
+];
+
+const HEADER_LIMIT_CASES: &[ShapeCase] = &[
+    ShapeCase {
+        path: "src/a.sh",
+        old: "x=1\n",
+        new: "#!/bin/bash\n# one\n# two\n# three\nx=1\n# four\n# five\n# six\ny=2\n",
+        expected: &[(
+            6,
+            "run",
+            "# four\n# five\n# six",
+            "3-line comment; why-comments run 1-2 lines",
+        )],
+    },
+    ShapeCase {
+        path: "src/a.sh",
+        old: "x=1\n",
+        new: "x=1\n# one\n# two\n# three\n",
+        expected: &[(
+            2,
+            "run",
+            "# one\n# two\n# three",
+            "3-line comment; why-comments run 1-2 lines",
+        )],
+    },
+    ShapeCase {
+        path: "src/a.c",
+        old: "int main(void) { return 0; }\n",
+        new: "// one\n// two\n// three\nint main(void) { return 0; }\n",
+        expected: &[(
+            1,
+            "run",
+            "// one\n// two\n// three",
+            "3-line comment; why-comments run 1-2 lines",
+        )],
     },
 ];
 
@@ -677,6 +725,11 @@ fn a_banner_comment_is_found_in_the_new_text() {
 #[test]
 fn a_directive_or_doc_comment_run_is_exempt() {
     run_cases(EXEMPT_CASES);
+}
+
+#[test]
+fn only_a_bash_header_run_is_exempt() {
+    run_cases(HEADER_LIMIT_CASES);
 }
 
 #[test]

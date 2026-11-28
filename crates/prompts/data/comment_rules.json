@@ -8,7 +8,8 @@
         "doc": null,
         "head": "comment",
         "directive": "^(?:#!|#\\s*shellcheck\\s+source=)",
-        "banner": "^#\\s*(?:[-=~*#]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*$"
+        "banner": "^#\\s*(?:[-=~*#]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*$",
+        "header": true
       },
       "docs": {"gap": "follow_up"},
       "suppressions": {"gap": "follow_up"}
@@ -21,7 +22,8 @@
         "doc": "^(?:///(?:[^/]|$)|//!(?:[^!]|$)|/\\*\\*(?:[^*]|$)|/\\*!(?:[^!]|$))",
         "head": "first_line",
         "directive": "^(?://|/\\*)\\s*clang-format\\s+(?:off|on)",
-        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$"
+        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$",
+        "header": false
       },
       "docs": {"gap": "follow_up"},
       "suppressions": {"gap": "follow_up"}
@@ -34,7 +36,8 @@
         "doc": "^(?:///(?:[^/]|$)|//!(?:[^!]|$)|/\\*\\*(?:[^*]|$)|/\\*!(?:[^!]|$))",
         "head": "first_line",
         "directive": "^(?://|/\\*)\\s*clang-format\\s+(?:off|on)",
-        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$"
+        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$",
+        "header": false
       },
       "docs": {"gap": "follow_up"},
       "suppressions": {"gap": "follow_up"}
@@ -65,7 +68,8 @@
         "doc": "^/\\*\\*(?:[^*]|$)",
         "head": "first_line",
         "directive": null,
-        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$"
+        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$",
+        "header": false
       },
       "docs": {"gap": "follow_up"},
       "suppressions": {"gap": "follow_up"}
@@ -78,7 +82,8 @@
         "doc": "^/\\*\\*",
         "head": "first_line",
         "directive": "^(?:///\\s*<|//\\s*@(?:flow|jsx|jsxImportSource|jsxRuntime|vitest-environment|jest-environment)\\b)",
-        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$"
+        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$",
+        "header": false
       },
       "docs": {
         "style": "jsdoc",
@@ -110,7 +115,8 @@
         "doc": "^(?:---(?:[^-]|$)|--\\[\\[--)",
         "head": "first_line",
         "directive": null,
-        "banner": "^(?:--|--\\[\\[)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\]\\])?\\s*$"
+        "banner": "^(?:--|--\\[\\[)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\]\\])?\\s*$",
+        "header": false
       },
       "docs": {"gap": "follow_up"},
       "suppressions": {"gap": "follow_up"}
@@ -129,7 +135,8 @@
         "doc": null,
         "head": "comment",
         "directive": "^#\\s*(?:!|-\\*-|type:|pragma:|fmt:|isort:)",
-        "banner": "^#\\s*(?:[-=~*#]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*$"
+        "banner": "^#\\s*(?:[-=~*#]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*$",
+        "header": false
       },
       "docs": {
         "style": "docstring",
@@ -155,7 +162,8 @@
         "doc": null,
         "head": "first_line",
         "directive": null,
-        "banner": "^(?://[/!]?|/\\*[*!]?)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$"
+        "banner": "^(?://[/!]?|/\\*[*!]?)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$",
+        "header": false
       },
       "docs": {
         "style": "rust_items",
@@ -202,7 +210,8 @@
         "doc": "^/\\*\\*",
         "head": "first_line",
         "directive": "^(?:///\\s*<|//\\s*@(?:flow|jsx|jsxImportSource|jsxRuntime|vitest-environment|jest-environment)\\b)",
-        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$"
+        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$",
+        "header": false
       },
       "docs": {
         "style": "jsdoc",
@@ -222,7 +231,8 @@
         "doc": "^/\\*\\*",
         "head": "first_line",
         "directive": "^(?:///\\s*<|//\\s*@(?:flow|jsx|jsxImportSource|jsxRuntime|vitest-environment|jest-environment)\\b)",
-        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$"
+        "banner": "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\\*/)?\\s*$",
+        "header": false
       },
       "docs": {
         "style": "jsdoc",

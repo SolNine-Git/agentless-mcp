@@ -839,6 +839,7 @@ pub prompts::RunRules::block: core::option::Option<&'static str>
 pub prompts::RunRules::directive: core::option::Option<&'static str>
 pub prompts::RunRules::doc: core::option::Option<&'static str>
 pub prompts::RunRules::head: prompts::Head
+pub prompts::RunRules::header: bool
 pub prompts::RunRules::line: &'static str
 impl core::clone::Clone for prompts::RunRules
 pub fn prompts::RunRules::clone(&self) -> Self

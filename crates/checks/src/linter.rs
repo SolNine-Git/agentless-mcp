@@ -1,7 +1,6 @@
 //! `linter_delta`: each linter finding that a change adds, keyed by its code and its source line,
 //! so a finding that the old text already had is no finding.
 
-use std::collections::HashMap;
 use std::time::Duration;
 
 use prompts::{Linter, messages};
@@ -10,6 +9,7 @@ use serde::Deserialize;
 use crate::error::Error;
 use crate::finding::{CheckGap, Detail, Finding, LinterKey, PairFinding, Severity};
 use crate::finding::{not_checked, sorted};
+use crate::fresh::fresh_by;
 use crate::observed::{LinterState, Observed, Outcome};
 use crate::pair::{Pair, refuse_repeats};
 
@@ -184,7 +184,7 @@ pub fn linter_delta(pairs: &[LintedPair<'_>]) -> Result<Outcome, Error> {
             code: keyed.finding.code.clone(),
             key: keyed.key.clone(),
         }));
-        let added = fresh(&old, new);
+        let added = fresh_by(&old, new, Keyed::id);
         findings.extend(
             added
                 .into_iter()
@@ -253,24 +253,6 @@ impl Keyed<'_> {
     fn id(&self) -> (String, String) {
         (self.finding.code.clone(), self.key.clone())
     }
-}
-
-// The new findings whose key the old text does not hold as many times, in the new text's order.
-fn fresh<'a>(old: &[Keyed<'_>], new: Vec<Keyed<'a>>) -> Vec<Keyed<'a>> {
-    let mut carried: HashMap<(String, String), usize> = HashMap::new();
-    for keyed in old {
-        *carried.entry(keyed.id()).or_default() += 1;
-    }
-    let mut carried_away = |keyed: &Keyed<'_>| match carried.get_mut(&keyed.id()) {
-        Some(left) if *left > 0 => {
-            *left -= 1;
-            true
-        }
-        _ => false,
-    };
-    new.into_iter()
-        .filter(|keyed| !carried_away(keyed))
-        .collect()
 }
 
 fn row(path: &str, linter: &Linter, keyed: Keyed<'_>) -> PairFinding {

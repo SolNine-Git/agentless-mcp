@@ -76,6 +76,9 @@ pub struct RunRules {
     pub directive: Option<&'static str>,
     /// Matches a banner comment.
     pub banner: &'static str,
+    /// Whether the run that starts on line 1, or on the line after a shebang, is the file's own
+    /// doc form, which the run rule never counts.
+    pub header: bool,
 }
 
 /// The doc rules of one language, as regular expressions.

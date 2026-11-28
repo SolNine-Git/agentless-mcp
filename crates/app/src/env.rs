@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::clock::{Clock, SystemClock};
-use crate::linter::{ChildRunner, SystemRunner};
+use crate::runner::{ChildRunner, SystemRunner};
 use crate::tokens::{Chars4, TokenCounter};
 
 /// The time the clone index may spend on the repository walk and the files it reads.
