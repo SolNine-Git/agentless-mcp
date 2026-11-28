@@ -16,7 +16,6 @@ use crate::{ENV_GATE, Output};
 
 const LONG_COMMENT: &str = "# one\n# two\n# three\nx = 1\n";
 const WRITE: &str = "cat > a.py <<EOF";
-const WRITE_CLOSING: &str = "This write skipped the Write/Edit gate. Fix these now.";
 const STOP_CLOSING: &str = "Fix these before you end the turn.";
 
 // A repository on main with one clean Python file, a branch that has no change yet, and an
@@ -123,8 +122,9 @@ impl Scene {
     }
 }
 
+// No edit was blocked, so the text names the write, asks for an edit, and never for a retry.
 #[test]
-fn a_shell_write_that_adds_a_long_comment_exits_2_with_the_block_layout() {
+fn a_shell_write_that_adds_a_long_comment_exits_2_with_the_scan_layout() {
     let scene = Scene::new();
     scene.write(LONG_COMMENT);
 
@@ -132,19 +132,55 @@ fn a_shell_write_that_adds_a_long_comment_exits_2_with_the_block_layout() {
 
     assert_eq!(output.code, 2);
     assert_eq!(output.stdout, "");
-    let lines: Vec<&str> = output.stderr.lines().collect();
-    assert_eq!(lines[0], "Erosion gate blocked this edit:");
     assert_eq!(
-        lines[1],
-        "repo/a.py:1: 3-line comment; why-comments run 1-2 lines"
+        output.stderr,
+        "Erosion gate findings after this shell write:\n\
+         repo/a.py:1: 3-line comment; why-comments run 1-2 lines\n\
+         - No banner comments. Why-comments run 1-2 lines.\n\
+         Edit each flagged file to delete the flagged text. Do not reword it.\n\
+         This write skipped the Write/Edit gate. Fix these now.\n"
     );
-    assert_eq!(lines.last(), Some(&WRITE_CLOSING));
-    assert!(
-        output
-            .stderr
-            .contains("Delete the flagged text, then retry the edit.")
+}
+
+// The real check gives the rule names that pick the rule lines.
+#[test]
+fn a_private_docstring_prints_the_docstring_lines_and_no_other_rule_line() {
+    let scene = Scene::new();
+    scene.write("def _f():\n    \"\"\"Doc.\"\"\"\n");
+
+    let output = scene.post(WRITE);
+
+    let lines: Vec<&str> = output.stderr.lines().collect();
+    assert_eq!(
+        lines[1..4],
+        [
+            "repo/a.py:1: docstring on non-public function _f",
+            "- Docstrings on public API only; none on _private or dunder functions, Rust items \
+             without pub, or trait impls.",
+            "- No Args/Returns/Raises sections, JSDoc @param/@returns tags or Rust # Arguments/# \
+             Returns sections; the typed signature carries them.",
+        ],
+        "{}",
+        output.stderr
     );
-    assert!(!output.stderr.contains("Erosion gate mode"));
+    assert_eq!(lines.len(), 6, "{}", output.stderr);
+}
+
+#[test]
+fn a_suppression_prints_the_suppression_line_and_no_other_rule_line() {
+    let scene = Scene::new();
+    scene.write("x = 1  # noqa\n");
+
+    let output = scene.post(WRITE);
+
+    assert_eq!(
+        output.stderr,
+        "Erosion gate findings after this shell write:\n\
+         repo/a.py:1: lint suppression: # noqa\n\
+         - Never silence a linter, formatter or type checker; fix the code it flags.\n\
+         Edit each flagged file to delete the flagged text. Do not reword it.\n\
+         This write skipped the Write/Edit gate. Fix these now.\n"
+    );
 }
 
 #[test]
@@ -189,6 +225,10 @@ fn a_stop_after_a_write_reports_every_finding_still_on_disk_even_one_already_rep
     let again = scene.stop("SubagentStop", false);
 
     assert_eq!(stopped.code, 2);
+    assert_eq!(
+        stopped.stderr.lines().next(),
+        Some("Erosion gate findings before this stop:")
+    );
     assert_eq!(stopped.stderr.lines().last(), Some(STOP_CLOSING));
     assert!(stopped.stderr.contains("repo/a.py:1: 3-line comment"));
     assert_eq!(again, stopped);
@@ -443,4 +483,138 @@ fn linter_delta_in_block_mode_lints_the_old_and_the_new_text() {
 
     assert_eq!(output.code, 2);
     assert_eq!(runs, 2);
+}
+
+// 300 deleted files come before the new file in path order.
+#[test]
+fn deleted_files_take_no_place_under_the_file_limit() {
+    let scene = Scene::new();
+    let names: Vec<String> = (0..300).map(|index| format!("a{index:03}.py")).collect();
+    for name in &names {
+        scene.sandbox.put(&format!("repo/{name}"), "x = 0\n");
+    }
+    scene.sandbox.git(&["add", "-A"]);
+    scene.sandbox.git(&["commit", "--quiet", "-m", "many"]);
+    scene.sandbox.git(&["branch", "--quiet", "-f", "main"]);
+    for name in &names {
+        let removed = io::remove_file(&scene.sandbox.root().join(name)).expect("a committed file");
+        assert!(removed, "{name} was not on disk");
+    }
+    scene.sandbox.git(&["add", "-A"]);
+    scene.sandbox.git(&["commit", "--quiet", "-m", "deleted"]);
+    scene.sandbox.put("repo/z.py", LONG_COMMENT);
+
+    let written = scene.post(WRITE);
+    let stopped = scene.stop("Stop", false);
+
+    for output in [&written, &stopped] {
+        assert_eq!(output.code, 2, "{}", output.stderr);
+        assert!(
+            output.stderr.contains("repo/z.py:1: 3-line comment"),
+            "{}",
+            output.stderr
+        );
+        assert!(
+            !output.stderr.contains("did not check"),
+            "{}",
+            output.stderr
+        );
+    }
+    assert_eq!(scene.reasons(), ["reported", "reported"]);
+    assert_eq!(scene.records()[0]["unchecked"], 0);
+}
+
+#[test]
+fn a_branch_over_the_file_limit_is_degraded_and_a_report_counts_the_files_left_out() {
+    let scene = Scene::new();
+    for index in 0..301 {
+        scene
+            .sandbox
+            .put(&format!("repo/m{index:03}.py"), "x = 1\n");
+    }
+
+    let clean = scene.post(WRITE);
+    scene.sandbox.put("repo/m000.py", LONG_COMMENT);
+    let reported = scene.post(WRITE);
+
+    assert_eq!(clean, Output::default());
+    assert_eq!(scene.reasons(), ["degraded", "reported"]);
+    assert_eq!(scene.records()[0]["unchecked"], 1);
+    assert_eq!(reported.code, 2, "{}", reported.stderr);
+    let lines: Vec<&str> = reported.stderr.lines().collect();
+    assert_eq!(
+        lines[1..3],
+        [
+            "repo/m000.py:1: 3-line comment; why-comments run 1-2 lines",
+            "The scan did not check 1 changed file: it compares at most 300 changed files in each \
+             repository.",
+        ],
+        "{}",
+        reported.stderr
+    );
+}
+
+// git hashes a stat-dirty file through its clean filter, so the scan never runs git diff there.
+#[test]
+fn a_root_whose_git_config_sets_a_clean_filter_is_skipped_and_the_filter_never_runs() {
+    let scene = Scene::new();
+    let ran = scene.sandbox.path().join("filter-ran");
+    scene
+        .sandbox
+        .put("repo/.git/info/attributes", "*.py filter=probe\n");
+    let filter = format!("touch '{}'; cat", ran.display());
+    scene
+        .sandbox
+        .git(&["config", "filter.probe.clean", &filter]);
+    scene.write(LONG_COMMENT);
+
+    let output = scene.post(WRITE);
+
+    assert_eq!(output, Output::default());
+    assert!(!ran.exists(), "the scan ran the clean filter");
+    assert_eq!(scene.reasons(), ["degraded"]);
+    let skipped = scene.records()[0]["skipped"]
+        .as_str()
+        .expect("a skip note")
+        .to_owned();
+    assert!(
+        skipped.ends_with(
+            "/repo: skipped: its git config sets filter.probe.clean, a program that git diff can \
+             run"
+        ),
+        "{skipped}"
+    );
+    scene.sandbox.git(&["diff", "--raw", "HEAD"]);
+    assert!(ran.exists(), "a git diff of this tree runs the filter");
+}
+
+// The write lands in the repository of the `cd`, so the scan covers it now and at the Stop.
+#[test]
+fn a_write_after_a_cd_to_another_repository_scans_that_repository_now_and_at_the_stop() {
+    let scene = Scene::new();
+    let other = scene.sandbox.path().join("other");
+    let place = other.to_str().expect("a UTF-8 sandbox path");
+    scene.sandbox.put("other/b.py", "x = 0\n");
+    scene
+        .sandbox
+        .git(&["-C", place, "init", "--quiet", "-b", "main"]);
+    scene.sandbox.git(&["-C", place, "add", "-A"]);
+    scene
+        .sandbox
+        .git(&["-C", place, "commit", "--quiet", "-m", "fixture"]);
+    scene.sandbox.put("other/c.py", LONG_COMMENT);
+    let command = format!("cd {place} && cat > c.py <<'EOF'\n{LONG_COMMENT}EOF");
+
+    let written = scene.post(&command);
+    let stopped = scene.stop("Stop", false);
+
+    for output in [&written, &stopped] {
+        assert_eq!(output.code, 2, "{}", output.stderr);
+        assert!(
+            output.stderr.contains("other/c.py:1: 3-line comment"),
+            "{}",
+            output.stderr
+        );
+    }
+    assert_eq!(scene.records()[0]["roots"], 2);
 }

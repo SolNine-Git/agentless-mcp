@@ -967,11 +967,36 @@ pub const EROSION_GATE_FIX: &str = "Change the code as each blocking finding say
         edit.";
 
 /// A text that takes no values.
+pub const EROSION_SCAN_COMMENT_FIX: &str = "Edit each flagged file to delete the flagged text. Do \
+        not reword it.";
+
+/// A text that takes no values.
+pub const EROSION_SCAN_FIX: &str = "Edit each flagged file to change the code as each finding \
+        says.";
+
+/// A text that takes no values.
 pub const EROSION_SCAN_STOP_CLOSING: &str = "Fix these before you end the turn.";
+
+/// A text that takes no values.
+pub const EROSION_SCAN_STOP_HEADER: &str = "Erosion gate findings before this stop:";
+
+/// A template that takes (`count`, `max`).
+pub const EROSION_SCAN_UNCHECKED: Template<(Count, Count)> = Template::new(&[
+    Piece::Text("The scan did not check "),
+    Piece::Value(0),
+    Piece::Text(" changed "),
+    Piece::Choice(0, "file", "files"),
+    Piece::Text(": it compares at most "),
+    Piece::Value(1),
+    Piece::Text(" changed files in each repository."),
+]);
 
 /// A text that takes no values.
 pub const EROSION_SCAN_WRITE_CLOSING: &str = "This write skipped the Write/Edit gate. Fix these \
         now.";
+
+/// A text that takes no values.
+pub const EROSION_SCAN_WRITE_HEADER: &str = "Erosion gate findings after this shell write:";
 
 /// A template that takes (`shortened`, `total`, `budget`).
 pub const EXPAND_BATCH_SHORTENED: Template<(Count, Count, Count)> = Template::new(&[

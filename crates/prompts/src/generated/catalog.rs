@@ -4,7 +4,7 @@
 use super::{envelope, messages};
 use crate::template::Piece;
 
-pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 454] = [
+pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 459] = [
     (
         "envelope",
         "ceiling_truncation",
@@ -783,15 +783,45 @@ pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 454] = [
     ),
     (
         "messages",
+        "erosion_scan_comment_fix",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_COMMENT_FIX)],
+    ),
+    (
+        "messages",
+        "erosion_scan_fix",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_FIX)],
+    ),
+    (
+        "messages",
         "erosion_scan_stop_closing",
         &[],
         &[Piece::Text(messages::EROSION_SCAN_STOP_CLOSING)],
     ),
     (
         "messages",
+        "erosion_scan_stop_header",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_STOP_HEADER)],
+    ),
+    (
+        "messages",
+        "erosion_scan_unchecked",
+        &["count", "max"],
+        messages::EROSION_SCAN_UNCHECKED.pieces(),
+    ),
+    (
+        "messages",
         "erosion_scan_write_closing",
         &[],
         &[Piece::Text(messages::EROSION_SCAN_WRITE_CLOSING)],
+    ),
+    (
+        "messages",
+        "erosion_scan_write_header",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_WRITE_HEADER)],
     ),
     (
         "messages",

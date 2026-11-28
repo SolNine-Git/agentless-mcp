@@ -813,13 +813,36 @@
       "arguments": {},
       "text": "Change the code as each blocking finding says, then retry the edit."
     },
+    "erosion_scan_comment_fix": {
+      "arguments": {},
+      "text": "Edit each flagged file to delete the flagged text. Do not reword it."
+    },
+    "erosion_scan_fix": {
+      "arguments": {},
+      "text": "Edit each flagged file to change the code as each finding says."
+    },
     "erosion_scan_stop_closing": {
       "arguments": {},
       "text": "Fix these before you end the turn."
     },
+    "erosion_scan_stop_header": {
+      "arguments": {},
+      "text": "Erosion gate findings before this stop:"
+    },
+    "erosion_scan_unchecked": {
+      "arguments": {
+        "count": 2,
+        "max": 300
+      },
+      "text": "The scan did not check 2 changed files: it compares at most 300 changed files in each repository."
+    },
     "erosion_scan_write_closing": {
       "arguments": {},
       "text": "This write skipped the Write/Edit gate. Fix these now."
+    },
+    "erosion_scan_write_header": {
+      "arguments": {},
+      "text": "Erosion gate findings after this shell write:"
     },
     "expand_batch_shortened": {
       "arguments": {

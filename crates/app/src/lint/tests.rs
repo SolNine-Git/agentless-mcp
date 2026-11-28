@@ -848,3 +848,59 @@ fn a_byte_limit_skips_a_file_over_it_and_says_so() {
     let paths: Vec<&str> = rows.iter().map(|(path, _)| path.as_str()).collect();
     assert_eq!(paths, ["big.py", "a.py", "b.py", "c.py"]);
 }
+
+// A deleted file gives no finding, so it takes no place under the file limit.
+#[test]
+fn a_file_limit_drops_each_deleted_file_before_it_counts() {
+    let sandbox = Sandbox::new();
+    let committed = [
+        ("a.py", "x = 0\n"),
+        ("b.py", "x = 0\n"),
+        ("c.py", "x = 0\n"),
+    ];
+    let root = sandbox.repo("repo", &committed);
+    for (name, _) in committed {
+        let removed = io::remove_file(&root.join(name)).expect("a committed file to delete");
+        assert!(removed, "{name} was not on disk");
+    }
+    sandbox.put("repo/z.py", LONG_COMMENT);
+    let limits = RevisionLimits {
+        max_files: 1,
+        max_bytes: 1_000,
+    };
+    let services = sandbox.services(sandbox.path());
+
+    let report = limited_report(&services, &root, &["comment_delta"], Some(limits));
+
+    let [candidate] = report.candidates.as_slice() else {
+        panic!("one candidate: {report:?}");
+    };
+    let rows: Vec<(&str, &str)> = (candidate.findings.iter())
+        .map(|row| (row.finding.path.as_str(), row.finding.message.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [("z.py", "3-line comment; why-comments run 1-2 lines")]
+    );
+    assert_eq!(candidate.skipped_files, 0);
+}
+
+#[test]
+fn a_file_limit_counts_the_files_it_leaves_out() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.repo("repo", &[("base.py", "x = 0\n")]);
+    for name in ["a.py", "b.py", "c.py"] {
+        sandbox.put(&format!("repo/{name}"), LONG_COMMENT);
+    }
+    let limits = RevisionLimits {
+        max_files: 1,
+        max_bytes: 1_000,
+    };
+    let services = sandbox.services(sandbox.path());
+
+    let report = limited_report(&services, &root, &["comment_delta"], Some(limits));
+
+    assert_eq!(report.candidates[0].skipped_files, 2);
+    let json = serde_json::to_value(&report).expect("the report serializes");
+    assert_eq!(json["candidates"][0].get("skipped_files"), None);
+}

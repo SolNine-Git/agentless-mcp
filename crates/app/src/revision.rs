@@ -24,16 +24,19 @@ const MAX_BLOB_READS: usize = 4;
 /// What one revision run reads: the files it compares and the size of each working-tree file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RevisionLimits {
-    /// The most files that the run compares, in path order.
+    /// The most files that the run compares, in path order. A run with limits compares no deleted
+    /// file, so a function that moved out of a deleted file reads as new.
     pub max_files: usize,
     /// The most bytes of a working-tree file that the run reads.
     pub max_bytes: usize,
 }
 
-// What the revision form compares: the coverage rows, sorted by path, and the text pairs.
+// What the revision form compares: the coverage rows, sorted by path, the text pairs, and the
+// changed files that the file limit left out.
 pub(crate) struct Compared {
     pub(crate) rows: Vec<PairFinding>,
     pub(crate) pairs: Vec<TextPair>,
+    pub(crate) skipped: usize,
 }
 
 // One path to compare: the commit side, the working-tree side, or both.
@@ -65,7 +68,9 @@ pub(crate) fn compared(
     }
     let (mut rows, mut specs) = pair_specs(&changes);
     let max_bytes = limits.map(|limits| limits.max_bytes);
-    rows.extend(limited(&mut specs, limits));
+    let limited = limited(&mut specs, limits);
+    let skipped = limited.as_ref().map_or(0, |(skipped, _)| *skipped);
+    rows.extend(limited.map(|(_, row)| row));
     let threads = parallel::threads().min(MAX_BLOB_READS);
     let read = parallel::map_in_order(&specs, threads, |spec| {
         pair(git, root, &commit, spec, max_bytes)
@@ -78,12 +83,21 @@ pub(crate) fn compared(
         }
     }
     rows.sort_by(|left, right| left.finding.path.cmp(&right.finding.path));
-    Ok(Compared { rows, pairs })
+    Ok(Compared {
+        rows,
+        pairs,
+        skipped,
+    })
 }
 
-// Cuts the specs to the file limit, and returns the row that says how many it left out.
-fn limited(specs: &mut Vec<PairSpec>, limits: Option<RevisionLimits>) -> Option<PairFinding> {
+// Drops each deletion, whose read would take a file slot, then cuts the specs to the file limit.
+// Returns how many it left out, with the row that says so.
+fn limited(
+    specs: &mut Vec<PairSpec>,
+    limits: Option<RevisionLimits>,
+) -> Option<(usize, PairFinding)> {
     let max = limits?.max_files;
+    specs.retain(|spec| spec.new_path.is_some());
     let skipped = specs
         .len()
         .checked_sub(max)
@@ -91,13 +105,14 @@ fn limited(specs: &mut Vec<PairSpec>, limits: Option<RevisionLimits>) -> Option<
     specs.truncate(max);
     let message = LINT_REVISION_FILES_LIMIT.render((max, skipped));
     let evidence = LINT_REVISION_FILES_LIMIT_EVIDENCE.render((max, skipped));
-    Some(coverage(message, "", evidence))
+    Some((skipped, coverage(message, "", evidence)))
 }
 
 fn alone(row: PairFinding) -> Compared {
     Compared {
         rows: vec![row],
         pairs: Vec::new(),
+        skipped: 0,
     }
 }
 

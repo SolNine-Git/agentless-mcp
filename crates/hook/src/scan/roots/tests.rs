@@ -1,9 +1,9 @@
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use app::Services;
 
-use super::{expanded, ignored, of_command};
+use super::{ignored, of_command};
 use crate::testing::Sandbox;
 
 // A sandbox with two repositories side by side, each with one commit, and a folder in no repository.
@@ -35,19 +35,23 @@ fn identity() -> io::testing::Identity {
     }
 }
 
+// The second form writes in the repository of the `cd`, not in the working folder's.
 #[test]
-fn the_roots_are_those_of_the_folder_and_of_each_source_path_in_order() {
+fn the_roots_are_those_of_the_folder_and_of_each_folder_and_source_path_in_order() {
     let (sandbox, services, one, two) = two_repos();
     let cwd = sandbox.path().join("one");
-    let command = format!(
-        "cp a.py {}/b.py && cp a.py ../plain/c.py",
-        sandbox.path().join("two").display()
-    );
+    let other = sandbox.path().join("two");
+    let commands = [
+        format!("cp a.py {}/b.py && cp a.py ../plain/c.py", other.display()),
+        format!("cd {} && cat > c.py <<'EOF'\n# x\nEOF", other.display()),
+    ];
 
-    let found = of_command(&services, None, &cwd, &command);
+    for command in commands {
+        let found = of_command(&services, None, &cwd, &command);
 
-    assert_eq!(found.roots, [one, two]);
-    assert_eq!(found.error, None);
+        assert_eq!(found.roots, [one.clone(), two.clone()], "{command}");
+        assert_eq!(found.error, None, "{command}");
+    }
 }
 
 #[test]
@@ -106,21 +110,25 @@ fn at_most_six_roots_are_kept() {
 }
 
 #[test]
-fn a_leading_tilde_names_the_home_folder() {
-    let home = Path::new("/home/user");
-    assert_eq!(
-        expanded(Some(home), Path::new("~/repo/a.py")),
-        Path::new("/home/user/repo/a.py")
-    );
-    assert_eq!(
-        expanded(Some(home), Path::new("~")),
-        Path::new("/home/user")
-    );
-    assert_eq!(
-        expanded(Some(home), Path::new("~other/a.py")),
-        Path::new("~other/a.py")
-    );
-    assert_eq!(expanded(None, Path::new("~/a.py")), Path::new("~/a.py"));
+fn a_relative_path_after_a_cd_starts_from_the_folder_of_the_cd() {
+    let (sandbox, services, _, two) = two_repos();
+    let cwd = sandbox.path().join("plain");
+
+    let found = of_command(&services, None, &cwd, "cd ../two && cat > new/c.py <<EOF");
+
+    assert_eq!(found.roots, [two]);
+}
+
+#[test]
+fn the_folders_of_pushd_and_git_c_are_roots_and_a_tilde_names_the_home_folder() {
+    let (sandbox, services, one, two) = two_repos();
+    let cwd = sandbox.path().join("plain");
+    let home = sandbox.path().as_os_str();
+    let command = "pushd ~/one && git -C \"$HOME/x\" add . && git -C ~/two apply fix.diff";
+
+    let found = of_command(&services, Some(home), &cwd, command);
+
+    assert_eq!(found.roots, [one, two]);
 }
 
 #[test]
@@ -133,7 +141,7 @@ fn the_ignore_setting_lists_absolute_roots_with_the_tilde_expanded() {
         sandbox.path().join("kept").display()
     ));
 
-    let roots = ignored(Some(&setting), Some(sandbox.path()));
+    let roots = ignored(Some(&setting), Some(sandbox.path().as_os_str()));
 
     let expected: Vec<PathBuf> = vec![kept, under_home, "/never/made".into()];
     assert_eq!(roots, expected);

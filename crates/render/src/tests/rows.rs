@@ -137,6 +137,7 @@ fn candidate(row: &Value) -> LintCandidate {
         id: text(row, "id"),
         findings: list(row, "findings", pair_finding),
         observed: row.get("observed").map(observed),
+        skipped_files: 0,
     }
 }
 

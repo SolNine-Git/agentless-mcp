@@ -20,14 +20,19 @@ use app::{
 use checks::{Detail, Finding, PairFinding, Severity};
 use json::JsonValue;
 use kernel::Clock;
-use prompts::messages::{EROSION_SCAN_STOP_CLOSING, EROSION_SCAN_WRITE_CLOSING};
+use prompts::messages::{
+    EROSION_SCAN_COMMENT_FIX, EROSION_SCAN_FIX, EROSION_SCAN_STOP_CLOSING,
+    EROSION_SCAN_STOP_HEADER, EROSION_SCAN_UNCHECKED, EROSION_SCAN_WRITE_CLOSING,
+    EROSION_SCAN_WRITE_HEADER,
+};
 
 use crate::halt::Halt;
 use crate::search::log::{self, Entry, key};
 use crate::search::write;
 use crate::text::{panic_text, shown};
+use crate::verdict::{self, Fixes};
 use crate::worker::{self, Finished};
-use crate::{ENV_GATE, OFF, Output, modes, payload as erosion_payload, verdict};
+use crate::{ENV_GATE, OFF, Output, modes, payload as erosion_payload};
 use markers::Markers;
 use payload::{Action, Payload};
 
@@ -41,10 +46,17 @@ const LIMITS: RevisionLimits = RevisionLimits {
     max_files: 300,
     max_bytes: 400_000,
 };
+// No edit was blocked, so the fix lines ask for an edit and never for a retry.
+const SCAN_FIXES: Fixes = Fixes {
+    change: EROSION_SCAN_FIX,
+    comment: EROSION_SCAN_COMMENT_FIX,
+};
 
 const HOOK_KEY: &str = "hook";
 const ROOTS_KEY: &str = "roots";
 const FINDINGS_KEY: &str = "findings";
+const UNCHECKED_KEY: &str = "unchecked";
+const SKIPPED_KEY: &str = "skipped";
 const ERROR_KEY: &str = "error";
 const MS_KEY: &str = "ms";
 
@@ -52,27 +64,30 @@ const MS_KEY: &str = "ms";
 struct Settings {
     state: PathBuf,
     ignore: Vec<PathBuf>,
-    home: Option<PathBuf>,
+    home: Option<OsString>,
     env_gate: Option<OsString>,
 }
 
 impl Settings {
     fn of(env: &EnvConfig) -> Self {
-        let home = env.var("HOME").map(PathBuf::from);
+        let home = env.var("HOME");
         Self {
             state: markers::base(env),
-            ignore: roots::ignored(env.var(ENV_IGNORE), home.as_deref()),
-            home,
+            ignore: roots::ignored(env.var(ENV_IGNORE), home),
+            home: home.map(OsStr::to_os_string),
             env_gate: env.var(ENV_GATE).map(OsStr::to_os_string),
         }
     }
 }
 
-// What a run did: why it stopped or what it found, and the text for the model, if any.
+// What a run did: why it stopped or what it found, the changed files and the roots it did not
+// check, and the text for the model, if any.
 struct Report {
     reason: String,
     roots: usize,
     findings: usize,
+    unchecked: usize,
+    skipped: Option<String>,
     error: Option<String>,
     text: Option<String>,
 }
@@ -83,6 +98,8 @@ impl Report {
             reason: reason.into(),
             roots: 0,
             findings: 0,
+            unchecked: 0,
+            skipped: None,
             error: None,
             text: None,
         }
@@ -103,23 +120,27 @@ impl Report {
 // One finding, with the repository that holds it and the key that a second report matches.
 struct Hit {
     root: PathBuf,
-    finding: Finding,
+    row: PairFinding,
     key: String,
 }
 
 impl Hit {
     fn absolute(&self) -> String {
-        shown(&self.root.join(&self.finding.path))
+        shown(&self.root.join(&self.row.finding.path))
     }
 
-    fn named(&self) -> Finding {
+    fn named(&self) -> PairFinding {
         let name = self
             .root
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        Finding {
-            path: format!("{name}/{}", self.finding.path),
-            ..self.finding.clone()
+        let finding = Finding {
+            path: format!("{name}/{}", self.row.finding.path),
+            ..self.row.finding.clone()
+        };
+        PairFinding {
+            finding,
+            detail: self.row.detail.clone(),
         }
     }
 }
@@ -128,6 +149,22 @@ impl Hit {
 struct Targets {
     roots: Vec<PathBuf>,
     error: Option<String>,
+}
+
+// What the scan of one root gave: its findings and the changed files it left out, or why the
+// root was skipped.
+enum RootScan {
+    Scanned { hits: Vec<Hit>, unchecked: usize },
+    Skipped(String),
+}
+
+// What the scans of all roots gave, with a note for each root that was skipped or failed.
+#[derive(Default)]
+struct Scans {
+    hits: Vec<Hit>,
+    unchecked: usize,
+    skipped: Vec<String>,
+    errors: Vec<String>,
 }
 
 // Scans for the one payload on `stdin`. Fail open: every error and panic exits 0 and is logged.
@@ -200,28 +237,37 @@ fn inspect(services: &Services, settings: &Settings, payload: &Payload) -> Repor
         Ok(targets) => targets,
         Err(reason) => return Report::quiet(reason),
     };
-    let (hits, errors) = scanned_roots(services, settings, &targets.roots);
+    let scans = scanned_roots(services, settings, &targets.roots);
     let hits = match payload.action {
-        Action::Shell(_) => fresh(&markers, hits),
-        Action::Stop { .. } => hits,
+        Action::Shell(_) => fresh(&markers, scans.hits),
+        Action::Stop { .. } => scans.hits,
     };
-    let error =
-        (targets.error.into_iter().chain(errors)).reduce(|all, next| format!("{all}; {next}"));
+    let error = joined(targets.error.into_iter().chain(scans.errors));
+    let skipped = joined(scans.skipped);
+    let degraded = error.is_some() || skipped.is_some() || scans.unchecked > 0;
     Report {
-        reason: reason(&hits, error.as_deref()).to_owned(),
+        reason: reason(&hits, degraded).to_owned(),
         roots: targets.roots.len(),
         findings: hits.len(),
+        unchecked: scans.unchecked,
+        skipped,
         error,
-        text: text(&hits, &payload.action),
+        text: text(&hits, scans.unchecked, &payload.action),
     }
 }
 
-// A scan that failed on any root is degraded, never clean.
-fn reason(hits: &[Hit], error: Option<&str>) -> &'static str {
-    match (hits.is_empty(), error) {
+fn joined(notes: impl IntoIterator<Item = String>) -> Option<String> {
+    notes
+        .into_iter()
+        .reduce(|all, next| format!("{all}; {next}"))
+}
+
+// A scan that failed on a root, skipped one, or left out a changed file is degraded, never clean.
+fn reason(hits: &[Hit], degraded: bool) -> &'static str {
+    match (hits.is_empty(), degraded) {
         (false, _) => "reported",
-        (true, Some(_)) => "degraded",
-        (true, None) => "clean",
+        (true, true) => "degraded",
+        (true, false) => "clean",
     }
 }
 
@@ -270,21 +316,20 @@ fn unignored(mut roots: Vec<PathBuf>, ignore: &[PathBuf]) -> Vec<PathBuf> {
     roots
 }
 
-// The findings of every root, and the error of each root that could not be scanned.
-fn scanned_roots(
-    services: &Services,
-    settings: &Settings,
-    roots: &[PathBuf],
-) -> (Vec<Hit>, Vec<String>) {
-    let (mut hits, mut errors) = (Vec::new(), Vec::new());
+fn scanned_roots(services: &Services, settings: &Settings, roots: &[PathBuf]) -> Scans {
+    let mut scans = Scans::default();
     for root in roots {
         let gate = settings.env_gate.as_deref();
         match scan_root(services, gate, root) {
-            Ok(found) => hits.extend(found),
-            Err(error) => errors.push(format!("{}: {error}", shown(root))),
+            Ok(RootScan::Scanned { hits, unchecked }) => {
+                scans.hits.extend(hits);
+                scans.unchecked += unchecked;
+            }
+            Ok(RootScan::Skipped(why)) => scans.skipped.push(format!("{}: {why}", shown(root))),
+            Err(error) => scans.errors.push(format!("{}: {error}", shown(root))),
         }
     }
-    (hits, errors)
+    scans
 }
 
 // The findings that the checks in block mode report for the files changed since the closest base.
@@ -292,7 +337,7 @@ fn scan_root(
     services: &Services,
     env_gate: Option<&OsStr>,
     root: &Path,
-) -> Result<Vec<Hit>, String> {
+) -> Result<RootScan, String> {
     let repo = Repo::load(services, root).map_err(|error| format!("lint failed: {error}"))?;
     let (modes, _) = modes::resolve(repo.config.erosion_gate.as_ref(), env_gate);
     let blocking = modes.blocking().into_iter();
@@ -300,7 +345,14 @@ fn scan_root(
         .filter_map(|check| PairCheck::from_name(check.name()))
         .collect();
     if checks.is_empty() {
-        return Ok(Vec::new());
+        return Ok(RootScan::Scanned {
+            hits: Vec::new(),
+            unchecked: 0,
+        });
+    }
+    if let Some(key) = program_key(services, root)? {
+        let why = format!("skipped: its git config sets {key}, a program that git diff can run");
+        return Ok(RootScan::Skipped(why));
     }
     let revision = (services.git.closest_base(root)).unwrap_or_else(|| NO_BASE.to_owned());
     let request = LintRequest {
@@ -313,21 +365,34 @@ fn scan_root(
     };
     let report = worker::in_process(services, &repo, &request)
         .map_err(|error| format!("lint failed: {error}"))?;
-    Ok(hits(root, report))
+    Ok(found(root, report))
 }
 
-fn hits(root: &Path, report: LintReport) -> Vec<Hit> {
+// The git diff of the scan hashes each stat-dirty file, and that runs the repository's filters.
+fn program_key(services: &Services, root: &Path) -> Result<Option<String>, String> {
+    let keys = services.git.local_program_keys(root);
+    let keys = keys.map_err(|note| format!("the git config was not read: {note}"))?;
+    Ok(keys.into_iter().next())
+}
+
+// The findings of the report, and the changed files that the file limit left out. The coverage
+// rows give no finding.
+fn found(root: &Path, report: LintReport) -> RootScan {
+    let unchecked = (report.candidates.iter())
+        .map(|candidate| candidate.skipped_files)
+        .sum();
     let rows = report
         .candidates
         .into_iter()
         .flat_map(|candidate| candidate.findings);
-    (rows.filter(|row| row.finding.severity != Severity::NotChecked))
+    let hits = (rows.filter(|row| row.finding.severity != Severity::NotChecked))
         .map(|row| Hit {
             root: root.to_path_buf(),
             key: key_of(&row),
-            finding: row.finding,
+            row,
         })
-        .collect()
+        .collect();
+    RootScan::Scanned { hits, unchecked }
 }
 
 // A comment finding keys on its rule and text, with no line, so a moved comment is no new finding.
@@ -345,17 +410,28 @@ fn fresh(markers: &Markers, hits: Vec<Hit>) -> Vec<Hit> {
     hits.into_iter().filter(new).collect()
 }
 
-fn text(hits: &[Hit], action: &Action) -> Option<String> {
+// The block layout of the erosion gate, with the scan's own header, a line for the changed files
+// the scan left out, the scan's fix lines, and the closing line of the event.
+fn text(hits: &[Hit], unchecked: usize, action: &Action) -> Option<String> {
     if hits.is_empty() {
         return None;
     }
-    let named: Vec<Finding> = hits.iter().map(Hit::named).collect();
-    let listed: Vec<&Finding> = named.iter().collect();
-    let closing = match action {
-        Action::Shell(_) => EROSION_SCAN_WRITE_CLOSING,
-        Action::Stop { .. } => EROSION_SCAN_STOP_CLOSING,
+    let named: Vec<PairFinding> = hits.iter().map(Hit::named).collect();
+    let rows: Vec<&PairFinding> = named.iter().collect();
+    let listed: Vec<&Finding> = named.iter().map(|row| &row.finding).collect();
+    let (header, closing) = match action {
+        Action::Shell(_) => (EROSION_SCAN_WRITE_HEADER, EROSION_SCAN_WRITE_CLOSING),
+        Action::Stop { .. } => (EROSION_SCAN_STOP_HEADER, EROSION_SCAN_STOP_CLOSING),
     };
-    Some(format!("{}\n{closing}\n", verdict::blocked_text(&listed)))
+    let left_out =
+        (unchecked > 0).then(|| EROSION_SCAN_UNCHECKED.render((unchecked, LIMITS.max_files)));
+    let mut tail: Vec<String> = left_out.into_iter().collect();
+    tail.extend(verdict::fix_lines(&rows, &SCAN_FIXES));
+    tail.push(closing.to_owned());
+    Some(format!(
+        "{}\n",
+        verdict::laid_out(header, &listed, &[], tail)
+    ))
 }
 
 fn entry(
@@ -377,6 +453,8 @@ fn entry(
         ),
         (ROOTS_KEY, count(report.roots)),
         (FINDINGS_KEY, count(report.findings)),
+        (UNCHECKED_KEY, count(report.unchecked)),
+        (SKIPPED_KEY, text(report.skipped.as_deref())),
         (ERROR_KEY, text(report.error.as_deref())),
         (MS_KEY, Cow::Owned(JsonValue::Int(ms.to_string()))),
     ]

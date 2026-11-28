@@ -1351,31 +1351,35 @@ pub(crate) const GUIDE: &str = "# agentless-mcp: agent usage guide\n\nThis docum
         empty for a syntax error). A `linter_delta` `not_checked`\nrow \
         has `detail` `{\"reason\": \"no_linter_config\"}`, \
         `{\"reason\":\n\"no_linter_binary\"}`, or `{\"reason\": \
-        \"linter_failed\"}`. A row about text that\nwas not read, does \
-        not parse, or cannot be measured has no `detail`.\nNo other \
-        finding has `detail`, and the text form does not print \
-        it.\n\n**`--json` also carries `observed` on a candidate.** It \
-        describes the new text,\nnot the change, so a later run on the \
-        same file can show whether a function\ngot simpler, a hit went \
-        away, or a copy was removed. It has six lists, each\npresent \
-        only when its check measured at least one file of the \
-        candidate. An\nempty list means that the check measured and \
-        found nothing. An absent list\nmeans that the check did not \
-        measure a file, and `observed` itself is absent\nwhen no list \
-        is present.\n\n- `units_over_threshold`: each function in the \
-        new text above the threshold,\n  as `{path, unit, line, cc, \
-        sloc}`, unchanged functions included.\n- `units_changed`: each \
-        function the change added or altered, as `{path, unit,\n  line, \
-        match, cc_old, cc_new, sloc_old, sloc_new}`. `match` is \
-        `name`,\n  `collision`, or `new`, and the old values are `null` \
-        for a new function. A\n  function that is unchanged, or renamed \
-        or moved without other change, is not\n  listed.\n- \
-        `contract_keys`: each contract hit in the new text of every \
-        boundary file\n  that `contract_drift` checked, as `{path, \
-        rule, unit, capture}`, with\n  duplicates kept.\n- \
-        `clone_instances`: each block in the new text of every file \
-        `clone_delta`\n  indexed that it could report, as `{path, key, \
-        line, end_line}`: 40 or more\n  tokens, and a copy in the \
+        \"linter_failed\"}`. A `comment_delta`\nfinding has `detail`: \
+        `rule` (`suppress`, `banner`, `run`, `private-doc`, \
+        or\n`section`) and `key` (the text that the rule keys on, one \
+        line per part). A\n`cycle_dodge` finding and a \
+        `reuse_candidates` finding also have `detail`. A\nrow about \
+        text that was not read, does not parse, or cannot be measured \
+        has no\n`detail`. No other finding has `detail`, and the text \
+        form does not print it.\n\n**`--json` also carries `observed` \
+        on a candidate.** It describes the new text,\nnot the change, \
+        so a later run on the same file can show whether a \
+        function\ngot simpler, a hit went away, or a copy was removed. \
+        It has six lists, each\npresent only when its check measured at \
+        least one file of the candidate. An\nempty list means that the \
+        check measured and found nothing. An absent list\nmeans that \
+        the check did not measure a file, and `observed` itself is \
+        absent\nwhen no list is present.\n\n- `units_over_threshold`: \
+        each function in the new text above the threshold,\n  as \
+        `{path, unit, line, cc, sloc}`, unchanged functions \
+        included.\n- `units_changed`: each function the change added or \
+        altered, as `{path, unit,\n  line, match, cc_old, cc_new, \
+        sloc_old, sloc_new}`. `match` is `name`,\n  `collision`, or \
+        `new`, and the old values are `null` for a new function. A\n  \
+        function that is unchanged, or renamed or moved without other \
+        change, is not\n  listed.\n- `contract_keys`: each contract hit \
+        in the new text of every boundary file\n  that `contract_drift` \
+        checked, as `{path, rule, unit, capture}`, with\n  duplicates \
+        kept.\n- `clone_instances`: each block in the new text of every \
+        file `clone_delta`\n  indexed that it could report, as `{path, \
+        key, line, end_line}`: 40 or more\n  tokens, and a copy in the \
         repository after the change. A new copy and its\n  original in \
         the same file both appear. The list names blocks, not \
         changes,\n  so a later run shows whether a copy went away.\n- \
@@ -1955,12 +1959,24 @@ pub(crate) const GUIDE: &str = "# agentless-mcp: agent usage guide\n\nThis docum
         warning, and `capabilities` shows the entries in force.\n\nThe \
         erosion-scan hook (`agentless-mcp hook erosion-scan`, on \
         `PostToolUse` for\n`Bash`, on `Stop` and on `SubagentStop`) \
-        covers the writes that skip the Write\nand Edit tools. It runs \
-        only the checks that are in `block` mode for a\nrepository, \
-        over the files that a shell write changed since the closest \
-        merge\nbase of `main`, `develop` and `master`. \
-        `AGENTLESS_EROSION_SCAN_IGNORE` lists\nthe repository roots \
-        that it never scans, and `AGENTLESS_EROSION_GATE=off`\nturns it \
+        covers the writes that skip the Write\nand Edit tools. A shell \
+        write marks the repository of the working folder, of\neach \
+        `cd`, `pushd` and `git -C` folder, and of each source path in \
+        the command,\nat most 6. The scan runs only the checks that are \
+        in `block` mode for a\nrepository. It reads each tier-1 file \
+        that changed since the closest merge base\nof `main`, `develop` \
+        and `master`, committed or not, up to 300 files. A \
+        deleted\nfile does not count. Its report starts with \"Erosion \
+        gate findings after this\nshell write:\" or \"Erosion gate \
+        findings before this stop:\" and asks for an edit\nof each \
+        flagged file. When more than 300 files changed, the report says \
+        how many\nthe scan did not check. The scan skips a repository \
+        whose own git config sets a\n`filter.*`, `diff.*.textconv` or \
+        `diff.*.command` key, because git diff can run\nthat program. A \
+        skipped repository or an unchecked file logs the run \
+        as\n`degraded` in `AGENTLESS_EROSION_SCAN_LOG`. \
+        `AGENTLESS_EROSION_SCAN_IGNORE`\nlists the repository roots \
+        that it never scans, and\n`AGENTLESS_EROSION_GATE=off` turns it \
         off.\n\n`boundary_globs` lists the modules that parse foreign \
         data, the only files\n`lint`'s `contract_drift` checks. It is \
         empty by default. It holds at most 64\nglobs of at most 256 \
@@ -1996,7 +2012,7 @@ pub(crate) const SECTIONS: [(&str, usize, usize); 30] = [
     ("the-funnel-and-where-it-stops", 4_060, 4_893),
     ("stable-ids", 4_895, 6_384),
     ("the-two-surfaces", 6_386, 12_069),
-    ("per-tool-usage", 12_071, 110_019),
+    ("per-tool-usage", 12_071, 110_265),
     ("claude-code-specifics", 13_687, 16_226),
     ("map", 16_228, 26_257),
     ("tree", 26_259, 26_580),
@@ -2016,10 +2032,10 @@ pub(crate) const SECTIONS: [(&str, usize, usize); 30] = [
     ("resolve-locs", 63_284, 64_099),
     ("capabilities", 64_101, 65_815),
     ("index", 65_817, 68_558),
-    ("lint", 68_560, 98_819),
-    ("validate-vote", 98_821, 108_418),
-    ("warmup", 108_420, 110_019),
-    ("project-defaults-agentless-mcp-json", 110_021, 114_606),
-    ("token-counting", 114_608, 115_022),
-    ("exit-codes", 115_024, 115_482),
+    ("lint", 68_560, 99_065),
+    ("validate-vote", 99_067, 108_664),
+    ("warmup", 108_666, 110_265),
+    ("project-defaults-agentless-mcp-json", 110_267, 115_567),
+    ("token-counting", 115_569, 115_983),
+    ("exit-codes", 115_985, 116_443),
 ];

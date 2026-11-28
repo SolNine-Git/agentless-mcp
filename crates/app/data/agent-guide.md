@@ -1492,9 +1492,12 @@ of the existing function as `{callee, tier}`. A `linter_delta` finding has
 `detail`: `code` (the linter's rule code) and `key` (the source line with
 whitespace collapsed, empty for a syntax error). A `linter_delta` `not_checked`
 row has `detail` `{"reason": "no_linter_config"}`, `{"reason":
-"no_linter_binary"}`, or `{"reason": "linter_failed"}`. A row about text that
-was not read, does not parse, or cannot be measured has no `detail`.
-No other finding has `detail`, and the text form does not print it.
+"no_linter_binary"}`, or `{"reason": "linter_failed"}`. A `comment_delta`
+finding has `detail`: `rule` (`suppress`, `banner`, `run`, `private-doc`, or
+`section`) and `key` (the text that the rule keys on, one line per part). A
+`cycle_dodge` finding and a `reuse_candidates` finding also have `detail`. A
+row about text that was not read, does not parse, or cannot be measured has no
+`detail`. No other finding has `detail`, and the text form does not print it.
 
 **`--json` also carries `observed` on a candidate.** It describes the new text,
 not the change, so a later run on the same file can show whether a function
@@ -2042,11 +2045,20 @@ dropped with a warning, and `capabilities` shows the entries in force.
 
 The erosion-scan hook (`agentless-mcp hook erosion-scan`, on `PostToolUse` for
 `Bash`, on `Stop` and on `SubagentStop`) covers the writes that skip the Write
-and Edit tools. It runs only the checks that are in `block` mode for a
-repository, over the files that a shell write changed since the closest merge
-base of `main`, `develop` and `master`. `AGENTLESS_EROSION_SCAN_IGNORE` lists
-the repository roots that it never scans, and `AGENTLESS_EROSION_GATE=off`
-turns it off.
+and Edit tools. A shell write marks the repository of the working folder, of
+each `cd`, `pushd` and `git -C` folder, and of each source path in the command,
+at most 6. The scan runs only the checks that are in `block` mode for a
+repository. It reads each tier-1 file that changed since the closest merge base
+of `main`, `develop` and `master`, committed or not, up to 300 files. A deleted
+file does not count. Its report starts with "Erosion gate findings after this
+shell write:" or "Erosion gate findings before this stop:" and asks for an edit
+of each flagged file. When more than 300 files changed, the report says how many
+the scan did not check. The scan skips a repository whose own git config sets a
+`filter.*`, `diff.*.textconv` or `diff.*.command` key, because git diff can run
+that program. A skipped repository or an unchecked file logs the run as
+`degraded` in `AGENTLESS_EROSION_SCAN_LOG`. `AGENTLESS_EROSION_SCAN_IGNORE`
+lists the repository roots that it never scans, and
+`AGENTLESS_EROSION_GATE=off` turns it off.
 
 `boundary_globs` lists the modules that parse foreign data, the only files
 `lint`'s `contract_drift` checks. It is empty by default. It holds at most 64

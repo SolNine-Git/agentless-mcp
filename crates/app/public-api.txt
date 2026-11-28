@@ -3611,6 +3611,7 @@ pub struct app::LintCandidate
 pub app::LintCandidate::findings: alloc::vec::Vec<checks::finding::PairFinding>
 pub app::LintCandidate::id: alloc::string::String
 pub app::LintCandidate::observed: core::option::Option<checks::observed::Observed>
+pub app::LintCandidate::skipped_files: usize
 impl core::clone::Clone for app::LintCandidate
 pub fn app::LintCandidate::clone(&self) -> Self
 impl core::cmp::Eq for app::LintCandidate

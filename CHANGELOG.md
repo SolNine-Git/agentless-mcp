@@ -180,6 +180,67 @@
   or `block`, then its own built-in mode (`GatedCheck::built_in_mode`).
   `complexity_delta`, `contract_drift` and `clone_delta` keep `advisory`, so
   no check resolves to a different mode (plan D1).
+- **The erosion-scan report names the write or the stop, and asks for an
+  edit.** It starts with "Erosion gate findings after this shell write:" on
+  `PostToolUse` and "Erosion gate findings before this stop:" on `Stop` and
+  `SubagentStop`, not "Erosion gate blocked this edit:". Its fix line is "Edit
+  each flagged file to delete the flagged text. Do not reword it." or "Edit
+  each flagged file to change the code as each finding says.", with no retry:
+  no edit was blocked, and a retry of the same write exits 0. The closing
+  lines stay. The shared layout takes the header and the tail as inputs.
+- **A `comment_delta` block prints only the rule lines of the rules that
+  fired.** `run` and `banner` print the banner line, `suppress` the
+  suppression line, and `private-doc` and `section` the docstring and section
+  lines, then the instruction line. The gate's block for one 3-line comment
+  drops from 133 to 57 cl100k tokens, and its fix tail from 106 to 30
+  (`app::tokens::Cl100k` on the stderr of the installed build and of this
+  tree).
+- **The agent guide describes the scan and the `comment_delta` detail.** The
+  scan reads each tier-1 file that changed since the merge base, up to 300,
+  not only the files that a shell write changed. A `comment_delta` finding has
+  `detail` `{rule, key}`, and `cycle_dodge` and `reuse_candidates` findings
+  also have `detail`. The guide fixtures change for this text only.
+
+### Fixed
+
+- **A deleted file takes no place under the scan's file limit, and a branch
+  over the limit is degraded.** A branch that deleted `a000.py` to `a299.py`
+  and added `z.py` with a 3-line comment exited 0 with the reason `clean`,
+  because the 300 deletions filled the limit in path order. A run with
+  `RevisionLimits` now drops each deleted file first, as the Python scan's
+  `--diff-filter=d` did, so the scan reports `z.py:1`. A function that moved
+  out of a deleted file reads as new in such a run. The new
+  `LintCandidate.skipped_files` counts the files that the limit left out. The
+  JSON leaves it out, since the coverage row states it. A scan that left out
+  a file logs `degraded` with the count under the new `unchecked` key, and
+  its report gains "The scan did not check N changed files: it compares at
+  most 300 changed files in each repository."
+- **The scan skips a repository whose own git config names a filter or a
+  diff program.** `git diff --raw` hashes a stat-dirty file through
+  `filter.<name>.clean`, so a shell write could run a program from
+  `.git/config` while the log said `clean`. The new `Git::local_program_keys`
+  (one `git config --show-scope --name-only -z --get-regexp` call, 5 s) lists
+  each `filter.*`, `diff.*.textconv` and `diff.*.command` key of the local and
+  worktree config, includes read. The scan skips a root that has one and logs
+  it under the new `skipped` key with the reason `degraded`. The system and
+  global config, such as git-lfs's filter, do not count. The change listing
+  of the scan and of `lint --since` (`Git::changes`) also passes
+  `--no-ext-diff` and `--no-textconv`, so no diff driver's program runs there
+  if a key passes the list. A new test sets `core.fsmonitor` to a program in a
+  repository's local config and proves that the listing never starts it,
+  since the hardening prefix pins `core.fsmonitor=false` on every call.
+- **A `>` inside quotes is no redirect.** The write test splits each line of
+  the command with the quote-aware operator split of the read-card parser, so
+  `rg 'fn x() -> Y' src` is no write and starts no scan. A line that does not
+  split, such as one with an open quote, reads every `>` as before.
+  `cmd >> /dev/null` is no longer a write.
+- **A write after `cd` to another repository scans that repository.** The
+  scan takes the folder of each `cd`, `pushd` and `git -C` in the command as a
+  root, and reads a relative path after a `cd` or a `pushd` from its folder,
+  so `cd /other/repo && cat > c.py <<'EOF'` marks and scans `/other/repo`, and
+  a later Stop reaches it. The cap of 6 roots and
+  `AGENTLESS_EROSION_SCAN_IGNORE` still apply. A folder that the shell
+  expands (`$`, a backtick, a glob) is not read.
 
 ## 0.11.0rc2 -- 2026-11-27
 

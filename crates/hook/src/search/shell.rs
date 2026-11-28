@@ -175,28 +175,41 @@ fn view(program: &str) -> Option<View> {
     Some(found)
 }
 
-// Each operator run outside quotes, with its place among the words. Spaces around each run make
-// one outside quotes a word of its own, while one inside quotes stays in its word.
+// Each operator run outside quotes, with its place among the words.
 fn operators(command: &CodePointString) -> Option<Vec<(usize, CodePointString)>> {
-    let is = |code: u32, set: &[char]| char::from_u32(code).is_some_and(|c| set.contains(&c));
-    if command.code_points().any(|code| is(code, &LINE_BREAKS)) {
+    let words = operator_words(command)?;
+    let operators = words
+        .into_iter()
+        .enumerate()
+        .filter(|(_, word)| is_operator(word));
+    Some(operators.collect())
+}
+
+// Spaces around each run make one outside quotes a word of its own, while one inside quotes stays
+// in its word.
+pub(crate) fn operator_words(command: &CodePointString) -> Option<Vec<CodePointString>> {
+    if command.code_points().any(|code| is_in(code, &LINE_BREAKS)) {
         return None;
     }
     let mut padded = CodePointString::default();
     let mut in_run = false;
     for code in command.code_points() {
-        let operator = is(code, &OPERATORS);
+        let operator = is_in(code, &OPERATORS);
         if operator != in_run {
             padded.push(u32::from(' '));
         }
         padded.push(code);
         in_run = operator;
     }
-    let words = split_shell_code_points(&padded).ok()?;
-    let operators = words.into_iter().enumerate().filter(|(_, word)| {
-        word.code_points().next().is_some() && word.code_points().all(|code| is(code, &OPERATORS))
-    });
-    Some(operators.collect())
+    split_shell_code_points(&padded).ok()
+}
+
+pub(crate) fn is_operator(word: &CodePointString) -> bool {
+    word.code_points().next().is_some() && word.code_points().all(|code| is_in(code, &OPERATORS))
+}
+
+fn is_in(code: u32, set: &[char]) -> bool {
+    char::from_u32(code).is_some_and(|found| set.contains(&found))
 }
 
 fn only<'w>(words: &[&'w CodePointString]) -> Option<&'w CodePointString> {

@@ -68,6 +68,8 @@ fn calls() -> [(Call, Vec<&'static str>, usize); 6] {
                 "--raw",
                 "-z",
                 "-M",
+                "--no-ext-diff",
+                "--no-textconv",
                 "--relative",
                 "--end-of-options",
                 SHA,
@@ -357,4 +359,33 @@ fn a_revision_that_starts_with_a_dash_is_an_unknown_revision_and_writes_no_file(
             .collect();
         assert!(names.is_empty(), "{subcommand} wrote {names:?}");
     }
+}
+
+// A plain diff or ls-files starts the program that core.fsmonitor names. The hardening prefix
+// pins it off on every call, so the listing never starts it.
+#[test]
+fn a_fsmonitor_program_that_the_repository_names_never_runs_in_the_listing() {
+    let scratch = Scratch::new();
+    let root = scratch.repo("repo", &[("a.py", "x = 1\n")]);
+    let ran = scratch.root.join("ran");
+    let body = format!("#!/bin/sh\ntouch '{}'\nexit 1\n", ran.display());
+    let monitor = scratch.write("monitor.sh", &body);
+    scratch.set_mode("monitor.sh", 0o755);
+    let program = monitor.to_str().expect("a UTF-8 scratch path");
+    scratch.run_git(&root, &["config", "core.fsmonitor", program]);
+    scratch.write("repo/a.py", "x = 2\n");
+    scratch.write("repo/b.py", "y = 1\n");
+    let git = scratch.git();
+
+    let changes = git.changes(&root, "HEAD");
+    let untracked = git.untracked(&root);
+
+    assert!(matches!(changes, GitOutcome::Printed(_)), "{changes:?}");
+    assert!(matches!(untracked, GitOutcome::Printed(_)), "{untracked:?}");
+    assert!(!ran.exists(), "the listing started the fsmonitor program");
+    scratch.run_git(&root, &["ls-files", "--others", "--exclude-standard"]);
+    assert!(
+        ran.exists(),
+        "a plain ls-files of this tree starts the program"
+    );
 }

@@ -150,7 +150,7 @@ fn judged_all(
 ) -> Result<LintReport, Error> {
     let candidates = candidates
         .iter()
-        .map(|input| Ok(candidate(&input.id, judged(input)?)))
+        .map(|input| Ok(candidate(&input.id, judged(input)?, 0)))
         .collect::<Result<Vec<_>, Error>>()?;
     Ok(LintReport { candidates })
 }

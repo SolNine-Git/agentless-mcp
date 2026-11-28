@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use checks::{CheckGap, Detail, Finding, Match, PairFinding, Severity, UnitDelta};
+use checks::{CheckGap, CommentKey, Detail, Finding, Match, PairFinding, Severity, UnitDelta};
 use io::testing::cases;
 use io::{GateMode, GatedCheck};
 use json::{JsonForm, to_text};
@@ -173,11 +173,38 @@ fn a_fix_line_that_two_blocking_checks_share_prints_once() {
     );
 }
 
+fn comment_at(rule: &str, line: u32) -> PairFinding {
+    let mut row = warning_at(checks::COMMENT_DELTA, line);
+    row.detail = Some(Detail::Comment(CommentKey {
+        rule: rule.to_owned(),
+        key: format!("# {rule}"),
+    }));
+    row
+}
+
+// The fix lines of a block by the rows: the stderr after the last finding line.
+fn fix_tail(rows: &[PairFinding]) -> Vec<String> {
+    let modes = resolve(None, Some(std::ffi::OsStr::new("block"))).0;
+    let verdict = classify(rows, modes).expect("every check is gated");
+    let decision = verdict.decision(modes).expect("the reply serializes");
+    let lines = decision.stderr.lines().skip(1 + rows.len());
+    lines.map(str::to_owned).collect()
+}
+
+const DOCSTRINGS: &str = "- Docstrings on public API only; none on _private or dunder functions, \
+                          Rust items without pub, or trait impls.";
+const SECTIONS: &str = "- No Args/Returns/Raises sections, JSDoc @param/@returns tags or Rust # \
+                        Arguments/# Returns sections; the typed signature carries them.";
+const BANNERS: &str = "- No banner comments. Why-comments run 1-2 lines.";
+const SUPPRESSIONS: &str =
+    "- Never silence a linter, formatter or type checker; fix the code it flags.";
+const COMMENT_FIX: &str = "Delete the flagged text, then retry the edit. Do not reword it.";
+
 // comment_delta blocks by default, so its rules close the text, and an advisory finding stays.
 #[test]
 fn a_comment_block_ends_with_the_comment_rules_and_no_mode_line() {
     let rows = [
-        warning_at(checks::COMMENT_DELTA, 1),
+        comment_at("run", 1),
         warning_at(checks::COMPLEXITY_DELTA, 2),
     ];
     let modes = resolve(None, None).0;
@@ -190,13 +217,46 @@ fn a_comment_block_ends_with_the_comment_rules_and_no_mode_line() {
          a.py:1: comment_delta at line 1\n\
          Advisory findings (these do not block):\n\
          a.py:2: complexity_delta at line 2\n\
-         - Docstrings on public API only; none on _private or dunder functions, Rust items \
-         without pub, or trait impls.\n\
-         - No Args/Returns/Raises sections, JSDoc @param/@returns tags or Rust # Arguments/# \
-         Returns sections; the typed signature carries them.\n\
          - No banner comments. Why-comments run 1-2 lines.\n\
-         - Never silence a linter, formatter or type checker; fix the code it flags.\n\
          Delete the flagged text, then retry the edit. Do not reword it.\n"
+    );
+}
+
+#[test]
+fn a_comment_block_prints_the_rule_lines_of_each_rule_that_fired_in_the_reference_order() {
+    let cases: [(&[&str], &[&str]); 5] = [
+        (&["run"], &[BANNERS]),
+        (&["banner"], &[BANNERS]),
+        (&["suppress"], &[SUPPRESSIONS]),
+        (&["private-doc"], &[DOCSTRINGS, SECTIONS]),
+        (
+            &["suppress", "run", "section", "banner"],
+            &[DOCSTRINGS, SECTIONS, BANNERS, SUPPRESSIONS],
+        ),
+    ];
+    for (rules, expected) in cases {
+        let rows: Vec<PairFinding> = (rules.iter().zip(1..))
+            .map(|(rule, line)| comment_at(rule, line))
+            .collect();
+        let mut expected: Vec<&str> = expected.to_vec();
+        expected.push(COMMENT_FIX);
+        assert_eq!(fix_tail(&rows), expected, "{rules:?}");
+    }
+}
+
+#[test]
+fn a_comment_and_a_change_block_print_the_change_line_then_the_comment_lines() {
+    let rows = [
+        comment_at("suppress", 1),
+        warning_at(checks::CLONE_DELTA, 2),
+    ];
+    assert_eq!(
+        fix_tail(&rows),
+        [
+            "Change the code as each blocking finding says, then retry the edit.",
+            SUPPRESSIONS,
+            COMMENT_FIX,
+        ]
     );
 }
 

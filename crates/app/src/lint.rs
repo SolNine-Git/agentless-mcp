@@ -94,6 +94,10 @@ pub struct LintCandidate {
     /// What the checks measured, or `None` when no check measured a file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub observed: Option<Observed>,
+    /// The changed files that the file limit of the revision form left out. A coverage row in
+    /// `findings` states the same count, so the JSON form leaves this field out.
+    #[serde(skip)]
+    pub skipped_files: usize,
 }
 
 // The tag cache as the lint run reads it: whether one is usable, its stored blocks, and its
@@ -184,7 +188,7 @@ fn report(
         reuse,
         linting,
     } = tree;
-    let (id, judged) = match &request.form {
+    let (id, judged, skipped_files) = match &request.form {
         LintForm::Proposed { path, after } => {
             let compared = proposed(&repo.root, path, after, services.cwd.as_deref());
             let mut no_cache = |_: &[&checks::Pair]| Ok(Rc::new(CloneIndex::NoTagCache));
@@ -197,7 +201,7 @@ fn report(
                 reuse,
                 linting,
             };
-            (path, judge_proposed(compared, request.checks, inputs)?)
+            (path, judge_proposed(compared, request.checks, inputs)?, 0)
         }
         LintForm::Revision { revision, limits } => {
             let compared = compared(&services.git, &repo.root, revision, *limits)?;
@@ -210,11 +214,11 @@ fn report(
                 linting,
             };
             let judged = run_pairs(compared.pairs, request.checks, inputs)?;
-            (revision, with_rows(compared.rows, judged))
+            (revision, with_rows(compared.rows, judged), compared.skipped)
         }
     };
     Ok(LintReport {
-        candidates: vec![candidate(id, judged)],
+        candidates: vec![candidate(id, judged, skipped_files)],
     })
 }
 
@@ -245,7 +249,7 @@ fn with_rows(mut rows: Vec<PairFinding>, judged: Judged) -> Judged {
     }
 }
 
-fn candidate(id: &str, judged: Judged) -> LintCandidate {
+fn candidate(id: &str, judged: Judged, skipped_files: usize) -> LintCandidate {
     let observed = judged.observed;
     let measured = observed.units_over_threshold.is_some()
         || observed.units_changed.is_some()
@@ -257,6 +261,7 @@ fn candidate(id: &str, judged: Judged) -> LintCandidate {
         id: id.to_owned(),
         findings: judged.rows,
         observed: measured.then_some(observed),
+        skipped_files,
     }
 }
 

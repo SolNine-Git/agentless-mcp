@@ -3,6 +3,7 @@
 
 mod changes;
 mod churn;
+mod config;
 mod history;
 mod last_commit;
 mod run;

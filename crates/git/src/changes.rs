@@ -116,6 +116,8 @@ impl Git {
             "--raw",
             "-z",
             "-M",
+            "--no-ext-diff",
+            "--no-textconv",
             "--relative",
             "--end-of-options",
             commit,

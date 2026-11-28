@@ -347,7 +347,8 @@ fixed on the argv, and `log.showSignature=false` keeps a repository-local
 `gpg.program` from running on every `git log`, which is what the receipt's
 churn count and `history` read. The CLI's patch sandbox passes `--no-textconv`
 on its diff, the one control git offers over a repository-named textconv
-driver.
+driver. The change listing of `lint --since` and the erosion scan passes
+`--no-ext-diff` and `--no-textconv` too.
 
 Two `GIT_` variables survive the environment scrub: `GIT_CONFIG_GLOBAL` and
 `GIT_CONFIG_NOSYSTEM`. They move where git reads configuration from rather
@@ -803,26 +804,31 @@ A write that skips the `Write` and `Edit` tools, such as `cat >`, `sed -i`,
 `PostToolUse` for `Bash`, `Stop`, and `SubagentStop`. `hook install` writes
 all three entries, and `contrib/hooks/settings-example.json` holds them.
 
-- On a shell write, the hook finds the git root of the working folder and of
-  each source path in the command, at most 6 roots. It records each root for
-  the session, then compares each root with the closest merge base of `main`,
-  `develop` and `master` (local or `origin`, by the fewest commits ahead; with
-  none, `HEAD`). It runs only the checks that are in `block` mode for that
-  root, and it reads at most 300 files of up to 400 KB each. It exits 2 with
-  each finding that the session has not been shown yet, in the block layout of
-  the erosion gate, then "This write skipped the Write/Edit gate. Fix these
-  now."
+- On a shell write, the hook finds the git root of the working folder, of each
+  `cd`, `pushd` and `git -C` folder, and of each source path in the command, at
+  most 6 roots. A relative path after a `cd` starts from its folder. It records
+  each root for the session, then compares each root with the closest merge
+  base of `main`, `develop` and `master` (local or `origin`, by the fewest
+  commits ahead; with none, `HEAD`). It runs only the checks that are in
+  `block` mode for that root, and it reads at most 300 changed files of up to
+  400 KB each. A deleted file does not count. It skips a root whose own git
+  config sets a `filter.*`, `diff.*.textconv` or `diff.*.command` key, because
+  git diff can run that program. It exits 2 with each finding that the session has not been
+  shown yet, after "Erosion gate findings after this shell write:", then a line
+  that asks for an edit of each flagged file, then "This write skipped the
+  Write/Edit gate. Fix these now." When more than 300 files changed, the report
+  says how many the scan did not check.
 - On `Stop` and `SubagentStop`, the hook scans every root that a shell write
-  recorded for the session and exits 2 with every finding still on disk, then
-  "Fix these before you end the turn." When `stop_hook_active` is set, it
-  exits 0.
+  recorded for the session and exits 2 with every finding still on disk, after
+  "Erosion gate findings before this stop:", then "Fix these before you end the
+  turn." When `stop_hook_active` is set, it exits 0.
 - `AGENTLESS_EROSION_GATE=off` turns this hook off too. Any internal error,
   a malformed payload, and a scan past the 5 s deadline exit 0 and are logged.
 
 | Variable | Effect |
 |---|---|
 | `AGENTLESS_EROSION_SCAN_IGNORE` | Absolute repository roots, separated by `:`, with `~` expanded, that the hook never scans. Use it for checkouts that this machine only pulls. |
-| `AGENTLESS_EROSION_SCAN_LOG` | A file path. The hook appends one JSON line per run. |
+| `AGENTLESS_EROSION_SCAN_LOG` | A file path. The hook appends one JSON line per run. A skipped root or an unchecked file makes the reason `degraded`. |
 
 On the largest local branch, `agentless-mcp lint --since <merge base> --only
 comment_delta` took a median of 0.46 s and a maximum of 0.96 s over 5 runs
