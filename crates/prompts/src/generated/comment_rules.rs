@@ -15,6 +15,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             head: Head::Comment,
             directive: Some("^(?:#!|#\\s*shellcheck\\s+source=)"),
             banner: "^#\\s*(?:[-=~*#]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*$",
+            header: true,
         }),
         docs: Declared::Gap(CommentGap::FollowUp),
         suppressions: Declared::Gap(CommentGap::FollowUp),
@@ -32,6 +33,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             directive: Some("^(?://|/\\*)\\s*clang-format\\s+(?:off|on)"),
             banner: "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\
         \\*/)?\\s*$",
+            header: false,
         }),
         docs: Declared::Gap(CommentGap::FollowUp),
         suppressions: Declared::Gap(CommentGap::FollowUp),
@@ -49,6 +51,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             directive: Some("^(?://|/\\*)\\s*clang-format\\s+(?:off|on)"),
             banner: "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\
         \\*/)?\\s*$",
+            header: false,
         }),
         docs: Declared::Gap(CommentGap::FollowUp),
         suppressions: Declared::Gap(CommentGap::FollowUp),
@@ -81,6 +84,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             directive: None,
             banner: "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\
         \\*/)?\\s*$",
+            header: false,
         }),
         docs: Declared::Gap(CommentGap::FollowUp),
         suppressions: Declared::Gap(CommentGap::FollowUp),
@@ -98,6 +102,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             ),
             banner: "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\
         \\*/)?\\s*$",
+            header: false,
         }),
         docs: Declared::Rules(DocRules::Jsdoc {
             tags: "(?m)^\\s*\\*?\\s*@(param|arg|argument|returns?|throws)\\b",
@@ -135,6 +140,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             directive: None,
             banner: "^(?:--|--\\[\\[)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s\
         *(?:\\]\\])?\\s*$",
+            header: false,
         }),
         docs: Declared::Gap(CommentGap::FollowUp),
         suppressions: Declared::Gap(CommentGap::FollowUp),
@@ -154,6 +160,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             head: Head::Comment,
             directive: Some("^#\\s*(?:!|-\\*-|type:|pragma:|fmt:|isort:)"),
             banner: "^#\\s*(?:[-=~*#]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*$",
+            header: false,
         }),
         docs: Declared::Rules(DocRules::Docstring {
             private: "^_",
@@ -182,6 +189,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             directive: None,
             banner: "^(?://[/!]?|/\\*[*!]?)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3\
         ,})\\s*(?:\\*/)?\\s*$",
+            header: false,
         }),
         docs: Declared::Rules(DocRules::RustItems {
             item: "^(?P<visibility>pub\\b(?:\\s*\\([^)]*\\))?)?\\s*(?:(?:default|co\
@@ -238,6 +246,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             ),
             banner: "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\
         \\*/)?\\s*$",
+            header: false,
         }),
         docs: Declared::Rules(DocRules::Jsdoc {
             tags: "(?m)^\\s*\\*?\\s*@(param|arg|argument|returns?|throws)\\b",
@@ -266,6 +275,7 @@ pub(crate) static COMMENT_RULES: [CommentRules; 22] = [
             ),
             banner: "^(?://|/\\*)\\s*(?:[-=~*#/]{4,}|[-=~*#]{3,}.*[-=~*#]{3,})\\s*(?:\
         \\*/)?\\s*$",
+            header: false,
         }),
         docs: Declared::Rules(DocRules::Jsdoc {
             tags: "(?m)^\\s*\\*?\\s*@(param|arg|argument|returns?|throws)\\b",

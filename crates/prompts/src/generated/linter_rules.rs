@@ -61,8 +61,7 @@ pub(crate) static LINTER_RULES: [LinterRules; 22] = [
             args: &[
                 "check",
                 "--force-exclude",
-                "--stdin-filename",
-                "{path}",
+                "--stdin-filename={path}",
                 "--output-format",
                 "json",
                 "--exit-zero",

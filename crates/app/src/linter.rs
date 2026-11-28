@@ -1,8 +1,9 @@
-//! The child-process port, and the linter runs of `linter_delta`: the config search, the
-//! program, and one bounded run of each text of a pair.
+//! The linter runs of `linter_delta`: the config search, the program, and one bounded run of each
+//! text of a pair.
 
 use std::ffi::OsString;
-use std::io::ErrorKind;
+use std::fs::File;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -11,27 +12,16 @@ use kernel::{Deadline, walk_budget};
 use prompts::Linter;
 
 use crate::Services;
-
-/// Starts a child process and waits for its outcome: the port that every linter run goes through.
-pub trait ChildRunner: Send + Sync {
-    /// Runs `spec` once.
-    fn run(&self, spec: &io::Spec) -> io::Outcome;
-}
-
-/// The runner that starts a real child process with [`io::run`].
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SystemRunner;
-
-impl ChildRunner for SystemRunner {
-    fn run(&self, spec: &io::Spec) -> io::Outcome {
-        io::run(spec)
-    }
-}
+use crate::runner::ChildRunner;
 
 // A run gets at most this long, and at most half of the time the call has left.
 const RUN_CAP: Duration = Duration::from_secs(2);
+// Far above the JSON of one file's findings. A larger output stops the run as capped.
 const STDOUT_CAP: usize = 16 << 20;
+// A gap message keeps only the first stderr line.
 const STDERR_CAP: usize = 1 << 16;
+// A manifest over this size counts as no config.
+const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 const PATH_SLOT: &str = "{path}";
 
 // What every linter run of one lint call reads.
@@ -181,17 +171,39 @@ fn names_config(folder: &Path, linter: &Linter) -> bool {
     linter.configs.iter().any(named) || manifest_names(&folder.join(linter.manifest), linter.table)
 }
 
-// A manifest that does not read or parse counts as a config, so the linter's run reports it.
+// A manifest that does not read or parse counts as a config, so the linter's run reports it. One
+// that is no regular file, or is over the cap, counts as none.
 fn manifest_names(manifest: &Path, table: &[&str]) -> bool {
-    let text = match std::fs::read_to_string(manifest) {
-        Ok(text) => text,
-        Err(error) if error.kind() == ErrorKind::NotFound => return false,
+    let text = match read_manifest(manifest) {
+        Ok(Some(text)) => text,
+        Ok(None) => return false,
         Err(_) => return true,
     };
     match text.parse::<toml::Table>() {
         Ok(document) => holds_key(&document, table),
         Err(_) => true,
     }
+}
+
+fn read_manifest(manifest: &Path) -> Result<Option<String>, std::io::Error> {
+    let metadata = match std::fs::metadata(manifest) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if !metadata.is_file() {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    File::open(manifest)?
+        .take(MAX_MANIFEST_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+        return Ok(None);
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))
 }
 
 // Every key but the last names a table, and the last key is in it.

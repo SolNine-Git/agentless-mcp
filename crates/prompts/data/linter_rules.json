@@ -18,7 +18,7 @@
         "name": "ruff",
         "local": ".venv/bin/ruff",
         "program": "ruff",
-        "args": ["check", "--force-exclude", "--stdin-filename", "{path}", "--output-format", "json", "--exit-zero", "-"],
+        "args": ["check", "--force-exclude", "--stdin-filename={path}", "--output-format", "json", "--exit-zero", "-"],
         "configs": ["ruff.toml", ".ruff.toml"],
         "manifest": "pyproject.toml",
         "table": ["tool", "ruff"],

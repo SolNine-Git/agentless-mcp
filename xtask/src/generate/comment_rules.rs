@@ -7,7 +7,15 @@ use super::rules::{LanguageRow, language_rows, object, text};
 
 const ROW_KEYS: [&str; 4] = ["language", "runs", "docs", "suppressions"];
 const GAP_KEY: &str = "gap";
-const RUN_KEYS: [&str; 6] = ["line", "block", "doc", "head", "directive", "banner"];
+const RUN_KEYS: [&str; 7] = [
+    "line",
+    "block",
+    "doc",
+    "head",
+    "directive",
+    "banner",
+    "header",
+];
 const DOCSTRING_KEYS: [&str; 3] = ["style", "private", "sections"];
 const JSDOC_KEYS: [&str; 3] = ["style", "tags", "aliases"];
 const RUST_ITEMS_KEYS: [&str; 6] = ["style", "item", "public", "export", "facing", "sections"];
@@ -74,14 +82,21 @@ fn declared(
 fn runs(value: &Value) -> Result<String, String> {
     let map = object(value, &RUN_KEYS)?;
     Ok(format!(
-        "RunRules {{ line: {}, block: {}, doc: {}, head: Head::{}, directive: {}, banner: {} }}",
+        "RunRules {{ line: {}, block: {}, doc: {}, head: Head::{}, directive: {}, banner: {}, header: {} }}",
         pattern(map, "line")?,
         optional(map, "block")?,
         optional(map, "doc")?,
         named(map, "head", &HEADS)?,
         optional(map, "directive")?,
-        pattern(map, "banner")?
+        pattern(map, "banner")?,
+        flag(map, "header")?
     ))
+}
+
+fn flag(map: &Map<String, Value>, key: &str) -> Result<bool, String> {
+    map[key]
+        .as_bool()
+        .ok_or_else(|| format!("key {key:?} must be true or false"))
 }
 
 fn docs(value: &Value) -> Result<String, String> {
@@ -202,7 +217,7 @@ mod tests {
 
     fn runs() -> &'static str {
         "{\"line\": \"^#\", \"block\": null, \"doc\": null, \"head\": \"comment\", \
-         \"directive\": \"^#!\", \"banner\": \"^# ===\"}"
+         \"directive\": \"^#!\", \"banner\": \"^# ===\", \"header\": false}"
     }
 
     fn says(text: &str, words: &[&str]) {
@@ -260,6 +275,9 @@ mod tests {
         let head = in_runs(runs().replace("\"comment\"", "\"all\""));
         let words = ["runs key \"head\" must be one of [\"comment\", \"first_line\"]"];
         says(&file(&[head]), &words);
+        let header = in_runs(runs().replace("\"header\": false", "\"header\": 1"));
+        let words = ["runs key \"header\" must be true or false"];
+        says(&file(&[header]), &words);
         let block = in_runs(runs().replace("\"block\": null", "\"block\": 1"));
         let words = ["key \"block\" must be a non-empty string, or null"];
         says(&file(&[block]), &words);
@@ -293,6 +311,7 @@ mod tests {
             "pub(crate) static COMMENT_RULES: [CommentRules; 2] = [",
             "runs: Declared::Gap(CommentGap::FollowUp)",
             "block: None, doc: None, head: Head::Comment",
+            "banner: \"^# ===\", header: false",
             "DocRules::Jsdoc { tags: \"@(x)\", aliases: &[(\"y\", \"x\")] }",
             "SuppressionRules { on: Suppressed::Comment, pattern: \"noqa\" }",
         ];

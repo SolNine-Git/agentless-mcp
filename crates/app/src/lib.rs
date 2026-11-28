@@ -46,6 +46,7 @@ mod reuse;
 mod revision;
 mod rows;
 mod rowtext;
+mod runner;
 mod scan;
 mod scope;
 pub mod search;
@@ -108,7 +109,6 @@ pub use lint::{
     load_lint_diff,
 };
 pub use lint::{LintCandidate, LintForm, LintReport, LintRequest, RevisionLimits, lint};
-pub use linter::{ChildRunner, SystemRunner};
 pub use map::{
     BodyMapResult, Companion, Companions, MapEntry, MapFile, MapRequest, MapResult, body_map, map,
     map_rows_text,
@@ -134,6 +134,7 @@ pub use registry::{
 pub use repo::{Repo, expand_user, resolve, resolve_in_git};
 pub use rows::COVERAGE;
 pub use rowtext::{MODULE_LEVEL, ROW_INDENT, file_site, locator, stable_ids_line};
+pub use runner::{ChildRunner, SystemRunner};
 pub use scan::Skipped;
 pub use scope::{in_metric_scope, is_fixture_path, is_test_path};
 pub use tags::{CacheReport, Opening, Session, Tags, repo_generation};

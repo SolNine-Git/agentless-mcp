@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use checks::{CheckGap, Detail, PairFinding, Severity};
 
-use super::{Linting, SystemRunner, linter_of, program};
+use super::{Linting, linter_of, program};
+use crate::runner::SystemRunner;
 use crate::testing::Sandbox;
 use crate::{After, LintCandidate, LintForm, LintRequest, PairCheck, PairSelection, Repo, Tags};
 
@@ -209,8 +210,7 @@ fn each_run_lints_one_text_on_stdin_from_the_root_with_only_home_and_path() {
     let expected = [
         "check",
         "--force-exclude",
-        "--stdin-filename",
-        "src/app.py",
+        "--stdin-filename=src/app.py",
         "--output-format",
         "json",
         "--exit-zero",
@@ -222,6 +222,32 @@ fn each_run_lints_one_text_on_stdin_from_the_root_with_only_home_and_path() {
     assert_eq!(names, ["HOME", "PATH"]);
     assert_eq!(spec.env[0].1, linted.home.into_os_string());
     assert_eq!(spec.timeout, Duration::from_secs(2));
+}
+
+#[test]
+fn a_path_that_starts_with_a_dash_stays_one_argument_of_the_stdin_filename_flag() {
+    let ruff = FakeRuff::new(unused_imports);
+    lint(
+        &[RUFF_TOML, ("-x.py", "x = 1\n")],
+        ("-x.py", "y = 2\n"),
+        &ruff,
+        None,
+    );
+    let runs = ruff.runs();
+    assert_eq!(runs.len(), 2);
+    for spec in runs {
+        assert!(
+            spec.args
+                .contains(&OsString::from("--stdin-filename=-x.py")),
+            "{:?}",
+            spec.args
+        );
+        assert!(
+            !spec.args.contains(&OsString::from("-x.py")),
+            "{:?}",
+            spec.args
+        );
+    }
 }
 
 #[test]
@@ -337,6 +363,25 @@ fn a_config_counts_in_the_folder_of_the_file_or_above_it_up_to_the_root() {
         assert_eq!(linted.candidate.findings, [], "{config:?}");
         assert_eq!(ruff.runs().len(), 2, "{config:?}");
     }
+}
+
+#[test]
+fn a_manifest_over_the_cap_or_not_a_regular_file_counts_as_no_config() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.repo("repo", &[OLD]);
+    let table = ["tool", "ruff"];
+    let content = "[tool.ruff]\n";
+    sandbox.put("repo/small/pyproject.toml", content);
+    let padding = "#".repeat(usize::try_from(super::MAX_MANIFEST_BYTES).expect("fits"));
+    sandbox.put("repo/big/pyproject.toml", format!("{content}{padding}"));
+    sandbox.mkdir("repo/link");
+    sandbox
+        .apply(&["symlink", "repo/link/pyproject.toml", "/dev/zero"].map(serde_json::Value::from));
+    let counts =
+        |folder: &str| super::manifest_names(&root.join(folder).join("pyproject.toml"), &table);
+    assert!(counts("small"));
+    assert!(!counts("big"), "over the cap");
+    assert!(!counts("link"), "a symlink to a device");
 }
 
 #[test]

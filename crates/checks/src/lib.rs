@@ -10,6 +10,7 @@ mod copies;
 mod dodges;
 mod error;
 mod finding;
+mod fresh;
 mod index;
 mod linter;
 mod matching;
