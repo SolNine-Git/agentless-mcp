@@ -101,6 +101,12 @@ impl Scene {
         self.sandbox.put("repo/a.py", text);
     }
 
+    // The absolute path that a report names, from the repository root that git resolves.
+    fn shown(&self, relative: &str) -> String {
+        let repo = fs::canonicalize(self.sandbox.path().join("repo")).expect("the repo resolves");
+        repo.join(relative).to_string_lossy().into_owned()
+    }
+
     fn records(&self) -> Vec<Value> {
         let path = self.sandbox.path().join("scan.jsonl");
         let text = match fs::read_to_string(path) {
@@ -134,11 +140,14 @@ fn a_shell_write_that_adds_a_long_comment_exits_2_with_the_scan_layout() {
     assert_eq!(output.stdout, "");
     assert_eq!(
         output.stderr,
-        "Erosion gate findings after this shell write:\n\
-         repo/a.py:1: 3-line comment; why-comments run 1-2 lines\n\
-         - No banner comments. Why-comments run 1-2 lines.\n\
-         Edit each flagged file to delete the flagged text. Do not reword it.\n\
-         This write skipped the Write/Edit gate. Fix these now.\n"
+        format!(
+            "Erosion gate findings after this shell write:\n\
+             {}:1: 3-line comment; why-comments run 1-2 lines\n\
+             - No banner comments. Why-comments run 1-2 lines.\n\
+             Edit each flagged file to delete the flagged text. Do not reword it.\n\
+             This write skipped the Write/Edit gate. Fix these now.\n",
+            scene.shown("a.py")
+        )
     );
 }
 
@@ -151,10 +160,14 @@ fn a_private_docstring_prints_the_docstring_lines_and_no_other_rule_line() {
     let output = scene.post(WRITE);
 
     let lines: Vec<&str> = output.stderr.lines().collect();
+    let finding = format!(
+        "{}:1: docstring on non-public function _f",
+        scene.shown("a.py")
+    );
     assert_eq!(
         lines[1..4],
         [
-            "repo/a.py:1: docstring on non-public function _f",
+            finding.as_str(),
             "- Docstrings on public API only; none on _private or dunder functions, Rust items \
              without pub, or trait impls.",
             "- No Args/Returns/Raises sections, JSDoc @param/@returns tags or Rust # Arguments/# \
@@ -175,11 +188,14 @@ fn a_suppression_prints_the_suppression_line_and_no_other_rule_line() {
 
     assert_eq!(
         output.stderr,
-        "Erosion gate findings after this shell write:\n\
-         repo/a.py:1: lint suppression: # noqa\n\
-         - Never silence a linter, formatter or type checker; fix the code it flags.\n\
-         Edit each flagged file to delete the flagged text. Do not reword it.\n\
-         This write skipped the Write/Edit gate. Fix these now.\n"
+        format!(
+            "Erosion gate findings after this shell write:\n\
+             {}:1: lint suppression: # noqa\n\
+             - Never silence a linter, formatter or type checker; fix the code it flags.\n\
+             Edit each flagged file to delete the flagged text. Do not reword it.\n\
+             This write skipped the Write/Edit gate. Fix these now.\n",
+            scene.shown("a.py")
+        )
     );
 }
 
@@ -542,10 +558,14 @@ fn a_branch_over_the_file_limit_is_degraded_and_a_report_counts_the_files_left_o
     assert_eq!(scene.records()[0]["unchecked"], 1);
     assert_eq!(reported.code, 2, "{}", reported.stderr);
     let lines: Vec<&str> = reported.stderr.lines().collect();
+    let finding = format!(
+        "{}:1: 3-line comment; why-comments run 1-2 lines",
+        scene.shown("m000.py")
+    );
     assert_eq!(
         lines[1..3],
         [
-            "repo/m000.py:1: 3-line comment; why-comments run 1-2 lines",
+            finding.as_str(),
             "The scan did not check 1 changed file: it compares at most 300 changed files in each \
              repository.",
         ],

@@ -133,12 +133,8 @@ impl Hit {
     }
 
     fn named(&self) -> PairFinding {
-        let name = self
-            .root
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
         let finding = Finding {
-            path: format!("{name}/{}", self.row.finding.path),
+            path: self.absolute(),
             ..self.row.finding.clone()
         };
         PairFinding {

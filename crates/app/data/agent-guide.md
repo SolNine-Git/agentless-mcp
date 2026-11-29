@@ -2052,7 +2052,8 @@ repository. It reads each tier-1 file that changed since the closest merge base
 of `main`, `develop` and `master`, committed or not, up to 300 files. A deleted
 file does not count. Its report starts with "Erosion gate findings after this
 shell write:" or "Erosion gate findings before this stop:" and asks for an edit
-of each flagged file. When more than 300 files changed, the report says how many
+of each flagged file, which it names by its absolute path. When more than 300
+files changed, the report says how many
 the scan did not check. The scan skips a repository whose own git config sets a
 `filter.*`, `diff.*.textconv` or `diff.*.command` key, because git diff can run
 that program. A skipped repository or an unchecked file logs the run as

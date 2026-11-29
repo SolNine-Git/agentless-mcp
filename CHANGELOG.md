@@ -101,7 +101,10 @@
   `origin`, by the fewest commits ahead, with `HEAD` when there is none),
   with only the checks that are in `block` mode for that root, and exits 2
   with each finding the session has not seen, in the block layout of the
-  erosion gate, then "This write skipped the Write/Edit gate. Fix these now."
+  erosion gate with each file named by its absolute path, then "This write
+  skipped the Write/Edit gate. Fix these now." `comment_gate_scan.py` named a
+  file by its root's folder name, which two repositories can share, and the
+  Read and Edit tools take only an absolute path.
   A `Stop` or `SubagentStop` scans every recorded root and exits 2 with every
   finding still on disk, then "Fix these before you end the turn."; with
   `stop_hook_active` set it exits 0. A malformed payload, any internal error
