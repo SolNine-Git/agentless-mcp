@@ -10,6 +10,7 @@ use prompts::{
 use regex::Regex;
 use syntax::{FieldId, KindSet, Language, NodeId, Parsed};
 
+use crate::comment_rule::{BANNER, PRIVATE_DOC, RUN, SECTION, SUPPRESS};
 use crate::error::Error;
 use crate::finding::{CheckGap, CommentKey, Detail, Finding, PairFinding, Severity};
 use crate::finding::{not_checked, sorted};
@@ -20,11 +21,6 @@ use crate::pair::{Pair, Read, Side, each_pair};
 mod rust;
 
 const MAX_COMMENT_LINES: usize = 2;
-const SUPPRESS: &str = "suppress";
-const BANNER: &str = "banner";
-const RUN: &str = "run";
-const PRIVATE_DOC: &str = "private-doc";
-const SECTION: &str = "section";
 
 /// Report each comment finding whose key a change adds to a file, so a moved comment is no finding.
 ///

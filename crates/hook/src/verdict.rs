@@ -1,6 +1,7 @@
 //! Lint's rows sorted into blocking and advisory findings, gaps, and checks off by design, and
 //! the text and exit code each outcome gives.
 
+use checks::comment_rule::{BANNER, PRIVATE_DOC, RUN, SECTION, SUPPRESS};
 use checks::{CheckGap, Detail, Finding, PairFinding, Severity};
 use io::{CONFIG_FILENAME, GateMode, GatedCheck};
 use prompts::messages::{
@@ -23,11 +24,11 @@ const ADVISORY_LABEL: &str = "Advisory findings (these do not block):";
 // The rule lines of each group of comment rules, in the order of the reference's rule list.
 const COMMENT_RULE_LINES: [(&[&str], &[&str]); 3] = [
     (
-        &["private-doc", "section"],
+        &[PRIVATE_DOC, SECTION],
         &[COMMENT_GATE_RULE_DOCSTRINGS, COMMENT_GATE_RULE_SECTIONS],
     ),
-    (&["run", "banner"], &[COMMENT_GATE_RULE_BANNERS]),
-    (&["suppress"], &[COMMENT_GATE_RULE_SUPPRESSIONS]),
+    (&[RUN, BANNER], &[COMMENT_GATE_RULE_BANNERS]),
+    (&[SUPPRESS], &[COMMENT_GATE_RULE_SUPPRESSIONS]),
 ];
 
 // The last fix line of each kind of check: a change of the code, or a deletion of a comment.

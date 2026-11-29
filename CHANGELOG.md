@@ -64,7 +64,7 @@
   clone. Otherwise, and when git cannot answer, `ruff` runs from `PATH`,
   never `uv run`, from the root with only `HOME` and the absolute entries of
   `PATH`, since an empty or relative entry would search the root. It runs
-  as `ruff check --force-exclude --stdin-filename REL --output-format json
+  as `ruff check --force-exclude --stdin-filename=REL --output-format json
   --exit-zero -`, and only when a `ruff.toml`, `.ruff.toml`, or a
   `pyproject.toml` whose TOML has a
   `tool.ruff` key is in the file's folder or above it, up to the root. Each
@@ -200,6 +200,12 @@
   not only the files that a shell write changed. A `comment_delta` finding has
   `detail` `{rule, key}`, and `cycle_dodge` and `reuse_candidates` findings
   also have `detail`. The guide fixtures change for this text only.
+- **In bash, `comment_delta` does not count the header comment run.** The
+  comment run that starts on line 1, or on the line after a shebang, is the
+  script's doc form. Every later run of 3 or more lines still counts.
+- **`ChildRunner` and `SystemRunner` moved to their own module**
+  (`crates/app/src/runner.rs`). This removes an import cycle between
+  `env.rs` and `linter.rs`.
 
 ### Fixed
 
@@ -241,6 +247,33 @@
   a later Stop reaches it. The cap of 6 roots and
   `AGENTLESS_EROSION_SCAN_IGNORE` still apply. A folder that the shell
   expands (`$`, a backtick, a glob) is not read.
+- **`linter_delta` no longer reads a large or special `pyproject.toml`.** It
+  does not read a `pyproject.toml` that is over 1 MiB or is not a regular
+  file. Such a file counts as no config.
+- **`linter_delta` passes `--stdin-filename=<path>` as one word.** A path
+  that starts with `-` is then not read as a ruff flag.
+- **The scan does not check the work tree of a submodule.** A clean filter in
+  a submodule's own config ran while the scan listed the changes of the
+  superproject, and `Git::local_program_keys` reads only the config of the
+  superproject. The scan never lints inside a submodule, so its listing now
+  passes `--ignore-submodules=dirty` (the new field
+  `RevisionLimits.submodules`, set to the new `git::Submodules::CommitsOnly`).
+  Git then reads no file of a submodule's work tree. A submodule whose
+  recorded commit changed still gives its `not_checked` row. `lint --since`
+  sets no limits, so its output does not change: it still reports a dirty
+  submodule as not checked. A test proves that the scan does not run a clean
+  filter from a submodule's config, and that a plain `git diff` runs it. A
+  second test proves that a run with no limits still gives the row of a dirty
+  submodule, and that a run with `CommitsOnly` gives none.
+- **The change listing never fetches a missing blob.** In a partial clone,
+  the rename detection of `git diff -M` can fetch a missing blob, and so
+  start the program that `remote.origin.uploadpack` names. `Git::changes` now
+  runs with `GIT_NO_LAZY_FETCH=1`, as `merge-base`, `rev-list` and `cat-file`
+  already do. A missing blob fails the listing: `lint --since` and the scan
+  give their `not_checked` row, and a `trace` at a revision or `diff:<rev>`
+  refuses with the git note. A test proves that the listing in a partial
+  clone does not start the `uploadpack` program, and that a plain `git diff`
+  starts it.
 
 ## 0.11.0rc2 -- 2026-11-27
 

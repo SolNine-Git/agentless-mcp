@@ -81,6 +81,17 @@ pub struct Change {
     pub new: Side,
 }
 
+/// What a change listing compares at each submodule path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Submodules {
+    /// The recorded commit and the submodule's work tree, as a plain `git diff` compares them.
+    /// Git then checks that work tree inside the submodule, under the submodule's own config.
+    WithWorkTrees,
+    /// The recorded commit only (`--ignore-submodules=dirty`): git reads no file of a submodule's
+    /// work tree, so no filter that the submodule's config names runs.
+    CommitsOnly,
+}
+
 /// Git output the parsers cannot read. It displays as the detail of the refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Malformed {
@@ -107,23 +118,30 @@ impl Git {
         self.run(root, "rev-parse", &rest, COMMIT)
     }
 
-    /// Lists each path the working tree changed since `commit` as `diff --raw -z` records.
+    /// Lists each path the working tree changed since `commit` as `diff --raw -z` records, with
+    /// `submodules` deciding what a submodule path compares. A blob that a partial clone lacks
+    /// fails the call; it is never fetched.
     #[must_use]
-    pub fn changes(&self, root: &Path, commit: &str) -> GitOutcome {
+    pub fn changes(&self, root: &Path, commit: &str, submodules: Submodules) -> GitOutcome {
         // --raw carries both modes, which name a symlink or a submodule. --relative keeps every
         // path relative to -C when the root is below the git top level.
-        let rest = [
+        let options = [
             "--raw",
             "-z",
             "-M",
             "--no-ext-diff",
             "--no-textconv",
             "--relative",
-            "--end-of-options",
-            commit,
-            "--",
         ];
-        self.run(root, "diff", &rest.map(OsStr::new), LISTING)
+        let ignored = match submodules {
+            Submodules::WithWorkTrees => None,
+            Submodules::CommitsOnly => Some("--ignore-submodules=dirty"),
+        };
+        let rest: Vec<&OsStr> = (options.into_iter().chain(ignored))
+            .chain(["--end-of-options", commit, "--"])
+            .map(OsStr::new)
+            .collect();
+        self.run_offline(root, "diff", &rest, LISTING)
     }
 
     /// Lists the untracked files that no ignore rule excludes, NUL-separated.

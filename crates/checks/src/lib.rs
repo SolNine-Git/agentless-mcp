@@ -3,6 +3,7 @@
 
 mod callees;
 mod clone;
+pub mod comment_rule;
 mod comments;
 mod complexity;
 mod contract;

@@ -1,4 +1,10 @@
 pub mod checks
+pub mod checks::comment_rule
+pub const checks::comment_rule::BANNER: &str
+pub const checks::comment_rule::PRIVATE_DOC: &str
+pub const checks::comment_rule::RUN: &str
+pub const checks::comment_rule::SECTION: &str
+pub const checks::comment_rule::SUPPRESS: &str
 pub mod checks::schema
 pub const checks::schema::CALLEE: &str
 pub const checks::schema::CAPTURE: &str

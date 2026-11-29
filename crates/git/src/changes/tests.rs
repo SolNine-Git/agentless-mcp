@@ -5,9 +5,10 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::{
-    BLOB, COMMIT, Change, LISTING, Side, looks_binary, parse_changes, parse_commit, parse_untracked,
+    BLOB, COMMIT, Change, LISTING, Side, Submodules, looks_binary, parse_changes, parse_commit,
+    parse_untracked,
 };
-use crate::run::classify;
+use crate::run::{NO_LAZY_FETCH, classify};
 use crate::testing::{Scratch, cases, latin, path_before};
 use crate::{Git, GitOutcome};
 
@@ -49,7 +50,22 @@ fn row(change: &Change) -> Row {
     (status, path, old_path, side(change.old), side(change.new))
 }
 
-fn calls() -> [(Call, Vec<&'static str>, usize); 6] {
+// The argv of the change listing, with `extra` after its fixed options.
+fn listing(extra: &[&'static str]) -> Vec<&'static str> {
+    let options = [
+        "diff",
+        "--raw",
+        "-z",
+        "-M",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--relative",
+    ];
+    let tail = ["--end-of-options", SHA, "--"];
+    options.iter().chain(extra).chain(&tail).copied().collect()
+}
+
+fn calls() -> [(Call, Vec<&'static str>, usize); 7] {
     [
         (
             |git, root| git.verify(root, "--output=x"),
@@ -62,19 +78,13 @@ fn calls() -> [(Call, Vec<&'static str>, usize); 6] {
             4_096,
         ),
         (
-            |git, root| git.changes(root, SHA),
-            vec![
-                "diff",
-                "--raw",
-                "-z",
-                "-M",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--relative",
-                "--end-of-options",
-                SHA,
-                "--",
-            ],
+            |git, root| git.changes(root, SHA, Submodules::WithWorkTrees),
+            listing(&[]),
+            8_000_000,
+        ),
+        (
+            |git, root| git.changes(root, SHA, Submodules::CommitsOnly),
+            listing(&["--ignore-submodules=dirty"]),
             8_000_000,
         ),
         (
@@ -228,7 +238,7 @@ fn a_real_listing_parses_into_changes() {
     scratch.write("repo/new.py", "z = 3\n");
     scratch.run_git(&root, &["mv", "old.py", "moved.py"]);
 
-    let GitOutcome::Printed(listed) = git.changes(&root, &commit) else {
+    let GitOutcome::Printed(listed) = git.changes(&root, &commit, Submodules::WithWorkTrees) else {
         panic!("the diff lists the changes");
     };
     let GitOutcome::Printed(untracked) = git.untracked(&root) else {
@@ -334,7 +344,9 @@ fn a_revision_that_starts_with_a_dash_is_an_unknown_revision_and_writes_no_file(
     let written = scratch.root.join("written");
     let option = format!("--output={}", written.display());
     let calls: [(&str, Call2); 2] = [
-        ("diff", |git, root, revision| git.changes(root, revision)),
+        ("diff", |git, root, revision| {
+            git.changes(root, revision, Submodules::WithWorkTrees)
+        }),
         ("rev-list", |git, root, revision| {
             git.commits_since(root, revision)
         }),
@@ -377,7 +389,7 @@ fn a_fsmonitor_program_that_the_repository_names_never_runs_in_the_listing() {
     scratch.write("repo/b.py", "y = 1\n");
     let git = scratch.git();
 
-    let changes = git.changes(&root, "HEAD");
+    let changes = git.changes(&root, "HEAD", Submodules::WithWorkTrees);
     let untracked = git.untracked(&root);
 
     assert!(matches!(changes, GitOutcome::Printed(_)), "{changes:?}");
@@ -388,4 +400,61 @@ fn a_fsmonitor_program_that_the_repository_names_never_runs_in_the_listing() {
         ran.exists(),
         "a plain ls-files of this tree starts the program"
     );
+}
+
+#[test]
+fn the_change_listing_tells_git_never_to_fetch() {
+    let scratch = Scratch::new();
+    let body = format!("#!/bin/sh\nprintf '%s' \"${}\"\n", NO_LAZY_FETCH.0);
+    let git = scratch.faked_git(&body, 0o755);
+    let printed = GitOutcome::Printed(NO_LAZY_FETCH.1.as_bytes().to_vec());
+
+    for submodules in [Submodules::WithWorkTrees, Submodules::CommitsOnly] {
+        let outcome = git.changes(&scratch.root, SHA, submodules);
+        assert_eq!(outcome, printed, "{submodules:?}");
+    }
+}
+
+// Rename detection reads the old side's blob. A partial clone lacks it, and a plain diff fetches
+// it through the program that remote.origin.uploadpack names.
+#[test]
+fn a_partial_clone_listing_fails_on_a_missing_blob_and_never_starts_the_upload_pack_program() {
+    let scratch = Scratch::new();
+    let old = "def f():\n    return 1\n\n\ndef g():\n    return 2\n";
+    let source = scratch.repo("source", &[("old.py", old)]);
+    scratch.run_git(&source, &["rm", "--quiet", "old.py"]);
+    scratch.write("source/keep.py", "z = 1\n");
+    scratch.commit_all(&source, "delete");
+    scratch.run_git(&source, &["config", "uploadpack.allowFilter", "true"]);
+    let url = format!("file://{}", source.display());
+    let clone = scratch.root.join("clone");
+    let target = clone.to_str().expect("a UTF-8 scratch path");
+    let args = ["clone", "--quiet", "--filter=blob:none", &url, target];
+    scratch.run_git(&scratch.root, &args);
+    let ran = scratch.root.join("ran");
+    let body = format!(
+        "#!/bin/sh\ntouch '{}'\nexec git upload-pack \"$@\"\n",
+        ran.display()
+    );
+    let probe = scratch.write("probe.sh", &body);
+    scratch.set_mode("probe.sh", 0o755);
+    let program = probe.to_str().expect("a UTF-8 scratch path");
+    scratch.run_git(&clone, &["config", "remote.origin.uploadpack", program]);
+    scratch.write("clone/new.py", &old.replace("return 2", "return 3"));
+    scratch.run_git(&clone, &["add", "new.py"]);
+    let git = scratch.git();
+    let GitOutcome::Printed(first) = git.verify(&clone, "HEAD~1") else {
+        panic!("the first commit resolves");
+    };
+    let first = parse_commit(&first).expect("one full object name");
+
+    let outcome = git.changes(&clone, &first, Submodules::WithWorkTrees);
+
+    let GitOutcome::Failed(failure) = outcome else {
+        panic!("a missing blob fails the listing, not {outcome:?}");
+    };
+    assert_eq!((failure.subcommand, failure.code), ("diff", 128));
+    assert!(!ran.exists(), "the listing started the upload-pack program");
+    scratch.run_git(&clone, &["diff", "--raw", "-M", &first]);
+    assert!(ran.exists(), "a plain diff of this clone fetches the blob");
 }

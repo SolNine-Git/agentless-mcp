@@ -4243,6 +4243,7 @@ impl core::panic::unwind_safe::UnwindSafe for app::Repo
 pub struct app::RevisionLimits
 pub app::RevisionLimits::max_bytes: usize
 pub app::RevisionLimits::max_files: usize
+pub app::RevisionLimits::submodules: git::changes::Submodules
 impl core::clone::Clone for app::RevisionLimits
 pub fn app::RevisionLimits::clone(&self) -> Self
 impl core::cmp::Eq for app::RevisionLimits

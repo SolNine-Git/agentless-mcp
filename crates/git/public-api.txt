@@ -203,6 +203,25 @@ impl core::marker::Unpin for git::SpanLogError
 impl core::marker::UnsafeUnpin for git::SpanLogError
 impl core::panic::unwind_safe::RefUnwindSafe for git::SpanLogError
 impl core::panic::unwind_safe::UnwindSafe for git::SpanLogError
+pub enum git::Submodules
+pub git::Submodules::CommitsOnly
+pub git::Submodules::WithWorkTrees
+impl core::clone::Clone for git::Submodules
+pub fn git::Submodules::clone(&self) -> Self
+impl core::cmp::Eq for git::Submodules
+impl core::cmp::PartialEq for git::Submodules
+pub fn git::Submodules::eq(&self, &Self) -> bool
+impl core::fmt::Debug for git::Submodules
+pub fn git::Submodules::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for git::Submodules
+impl core::marker::StructuralPartialEq for git::Submodules
+impl core::marker::Freeze for git::Submodules
+impl core::marker::Send for git::Submodules
+impl core::marker::Sync for git::Submodules
+impl core::marker::Unpin for git::Submodules
+impl core::marker::UnsafeUnpin for git::Submodules
+impl core::panic::unwind_safe::RefUnwindSafe for git::Submodules
+impl core::panic::unwind_safe::UnwindSafe for git::Submodules
 pub enum git::Toplevel
 pub git::Toplevel::Capped
 pub git::Toplevel::Failed
@@ -462,7 +481,7 @@ impl core::panic::unwind_safe::UnwindSafe for git::Failure
 pub struct git::Git
 impl git::Git
 pub fn git::Git::blob(&self, &std::path::Path, &str, &str) -> git::GitOutcome
-pub fn git::Git::changes(&self, &std::path::Path, &str) -> git::GitOutcome
+pub fn git::Git::changes(&self, &std::path::Path, &str, git::Submodules) -> git::GitOutcome
 pub fn git::Git::closest_base(&self, &std::path::Path) -> core::option::Option<alloc::string::String>
 pub fn git::Git::commits_since(&self, &std::path::Path, &str) -> git::GitOutcome
 pub fn git::Git::merge_base(&self, &std::path::Path, &str) -> git::GitOutcome

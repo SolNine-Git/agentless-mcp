@@ -588,6 +588,49 @@ fn a_root_whose_git_config_sets_a_clean_filter_is_skipped_and_the_filter_never_r
     assert!(ran.exists(), "a git diff of this tree runs the filter");
 }
 
+// A plain git diff checks a submodule's work tree under the submodule's own config, which the
+// skip above never reads.
+#[test]
+fn the_scan_never_runs_a_clean_filter_that_a_submodule_config_names() {
+    let scene = Scene::new();
+    let ran = scene.sandbox.path().join("filter-ran");
+    let source = scene.sandbox.path().join("source");
+    let origin = source.to_str().expect("a UTF-8 sandbox path");
+    scene.sandbox.put("source/s.py", "x = 1\n");
+    let in_source = |args: &[&str]| {
+        let args: Vec<&str> = ["-C", origin].iter().chain(args).copied().collect();
+        scene.sandbox.git(&args);
+    };
+    in_source(&["init", "--quiet", "-b", "main"]);
+    in_source(&["add", "-A"]);
+    in_source(&["commit", "--quiet", "-m", "fixture"]);
+    let add = ["-c", "protocol.file.allow=always", "submodule", "add"];
+    scene
+        .sandbox
+        .git(&[&add[..], &["--quiet", origin, "sub"]].concat());
+    scene.sandbox.git(&["commit", "--quiet", "-m", "submodule"]);
+    let submodule = scene.sandbox.root().join("sub");
+    let inside = submodule.to_str().expect("a UTF-8 sandbox path");
+    let filter = format!("touch '{}'; cat", ran.display());
+    let config = ["-C", inside, "config", "filter.probe.clean", &filter];
+    scene.sandbox.git(&config);
+    scene.sandbox.put(
+        "repo/.git/modules/sub/info/attributes",
+        "*.py filter=probe\n",
+    );
+    scene.sandbox.put("repo/sub/s.py", "x = 2\n");
+    scene.write(LONG_COMMENT);
+
+    let output = scene.post(WRITE);
+
+    assert_eq!(output.code, 2, "{}", output.stderr);
+    assert!(output.stderr.contains("a.py:1"), "{}", output.stderr);
+    assert!(!ran.exists(), "the scan ran the submodule's clean filter");
+    assert_eq!(scene.reasons(), ["reported"]);
+    scene.sandbox.git(&["diff", "--raw", "-M", "main", "--"]);
+    assert!(ran.exists(), "a git diff of this tree runs the filter");
+}
+
 // The write lands in the repository of the `cd`, so the scan covers it now and at the Stop.
 #[test]
 fn a_write_after_a_cd_to_another_repository_scans_that_repository_now_and_at_the_stop() {

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use git::Submodules;
 use json::{JsonForm, to_text};
 use serde::Deserialize;
 use serde_json::Value;
@@ -816,6 +817,7 @@ fn a_file_limit_compares_the_first_files_in_path_order_and_names_the_rest() {
     let limits = RevisionLimits {
         max_files: 2,
         max_bytes: 1_000,
+        submodules: Submodules::WithWorkTrees,
     };
 
     let rows = limited_rows(limits, None);
@@ -835,6 +837,7 @@ fn a_byte_limit_skips_a_file_over_it_and_says_so() {
     let limits = RevisionLimits {
         max_files: 300,
         max_bytes: 100,
+        submodules: Submodules::WithWorkTrees,
     };
     let big = format!("{LONG_COMMENT}{}", "y = 2\n".repeat(40));
 
@@ -867,6 +870,7 @@ fn a_file_limit_drops_each_deleted_file_before_it_counts() {
     let limits = RevisionLimits {
         max_files: 1,
         max_bytes: 1_000,
+        submodules: Submodules::WithWorkTrees,
     };
     let services = sandbox.services(sandbox.path());
 
@@ -895,6 +899,7 @@ fn a_file_limit_counts_the_files_it_leaves_out() {
     let limits = RevisionLimits {
         max_files: 1,
         max_bytes: 1_000,
+        submodules: Submodules::WithWorkTrees,
     };
     let services = sandbox.services(sandbox.path());
 
@@ -903,4 +908,32 @@ fn a_file_limit_counts_the_files_it_leaves_out() {
     assert_eq!(report.candidates[0].skipped_files, 2);
     let json = serde_json::to_value(&report).expect("the report serializes");
     assert_eq!(json["candidates"][0].get("skipped_files"), None);
+}
+
+// `lint --since` sets no limits, so a submodule with a dirty work tree still gives its row.
+#[test]
+fn a_dirty_submodule_gives_its_row_with_no_limits_and_none_when_only_commits_compare() {
+    let sandbox = Sandbox::new();
+    let source = sandbox.repo("source", &[("s.py", "x = 1\n")]);
+    let root = sandbox.repo("repo", &[("base.py", "x = 0\n")]);
+    let origin = source.to_str().expect("a UTF-8 sandbox path");
+    let add = ["-c", "protocol.file.allow=always", "submodule", "add"];
+    sandbox.git(&root, &[&add[..], &["--quiet", origin, "sub"]].concat());
+    sandbox.git(&root, &["commit", "--quiet", "-m", "submodule"]);
+    sandbox.put("repo/sub/s.py", "x = 2\n");
+    sandbox.put("repo/a.py", LONG_COMMENT);
+    let services = sandbox.services(sandbox.path());
+    let paths = |limits| -> Vec<String> {
+        let report = limited_report(&services, &root, &["comment_delta"], limits);
+        let rows = report.candidates[0].findings.iter();
+        rows.map(|row| row.finding.path.clone()).collect()
+    };
+    let limits = RevisionLimits {
+        max_files: 300,
+        max_bytes: 1_000,
+        submodules: Submodules::CommitsOnly,
+    };
+
+    assert_eq!(paths(None), ["sub", "a.py"]);
+    assert_eq!(paths(Some(limits)), ["a.py"]);
 }

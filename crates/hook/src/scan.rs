@@ -18,6 +18,7 @@ use app::{
     Services,
 };
 use checks::{Detail, Finding, PairFinding, Severity};
+use git::Submodules;
 use json::JsonValue;
 use kernel::Clock;
 use prompts::messages::{
@@ -41,10 +42,12 @@ const ENV_IGNORE: &str = "AGENTLESS_EROSION_SCAN_IGNORE";
 const THREAD: &str = "erosion-scan";
 const BLOCK_EXIT: u8 = 2;
 const NO_BASE: &str = "HEAD";
-// The same bounds as the Python scan that this hook replaces.
+// The file bounds of the Python scan that this hook replaces. Git checks a submodule's work tree
+// under the submodule's own config, which the program-key skip does not read.
 const LIMITS: RevisionLimits = RevisionLimits {
     max_files: 300,
     max_bytes: 400_000,
+    submodules: Submodules::CommitsOnly,
 };
 // No edit was blocked, so the fix lines ask for an edit and never for a retry.
 const SCAN_FIXES: Fixes = Fixes {

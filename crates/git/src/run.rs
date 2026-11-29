@@ -151,7 +151,7 @@ impl Git {
         self.call_spec(dir, &call, limits)
     }
 
-    // A read of an object at a revision, which a partial clone answers with no fetch.
+    // A call that reads objects, which a partial clone answers from the objects it holds.
     pub(crate) fn run_offline(
         &self,
         dir: &Path,

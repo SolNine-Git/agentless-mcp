@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use checks::{PairFinding, TextPair};
-use git::{Change, GitOutcome, Side};
+use git::{Change, GitOutcome, Side, Submodules};
 use prompts::messages::{
     LINT_REVISION_BINARY, LINT_REVISION_BINARY_EVIDENCE, LINT_REVISION_FILES_LIMIT,
     LINT_REVISION_FILES_LIMIT_EVIDENCE, LINT_REVISION_LISTING_CAPPED, LINT_REVISION_NOT_RESOLVED,
@@ -21,7 +21,8 @@ use crate::{Error, parallel};
 // Each old side is one git process. More than four at a time read no faster.
 const MAX_BLOB_READS: usize = 4;
 
-/// What one revision run reads: the files it compares and the size of each working-tree file.
+/// What one revision run reads: the files it compares, the size of each working-tree file, and
+/// what it compares at a submodule path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RevisionLimits {
     /// The most files that the run compares, in path order. A run with limits compares no deleted
@@ -29,6 +30,9 @@ pub struct RevisionLimits {
     pub max_files: usize,
     /// The most bytes of a working-tree file that the run reads.
     pub max_bytes: usize,
+    /// What the change listing compares at a submodule path. A run with no limits compares each
+    /// submodule's work tree too.
+    pub submodules: Submodules,
 }
 
 // What the revision form compares: the coverage rows, sorted by path, the text pairs, and the
@@ -57,7 +61,8 @@ pub(crate) fn compared(
         Ok(commit) => commit,
         Err(row) => return Ok(alone(*row)),
     };
-    let changes = match changes(git, root, &commit)? {
+    let submodules = limits.map_or(Submodules::WithWorkTrees, |limits| limits.submodules);
+    let changes = match changes(git, root, &commit, submodules)? {
         Ok(changes) => changes,
         Err(row) => return Ok(alone(*row)),
     };
@@ -148,8 +153,9 @@ pub(crate) fn changes(
     git: &git::Git,
     root: &Path,
     commit: &str,
+    submodules: Submodules,
 ) -> Result<Result<Vec<Change>, Gap>, Error> {
-    let listed = match listing_from("diff", git.changes(root, commit)) {
+    let listed = match listing_from("diff", git.changes(root, commit, submodules)) {
         Ok(listed) => listed,
         Err(row) => return Ok(Err(row)),
     };

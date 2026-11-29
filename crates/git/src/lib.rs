@@ -21,7 +21,8 @@ mod testing;
 
 pub use changes::{
     BINARY_PROBE_BYTES, COMPARED_STATUSES, Change, MAX_BLOB_OUTPUT_BYTES, MAX_COMMIT_OUTPUT_BYTES,
-    MAX_LISTING_BYTES, Malformed, Side, looks_binary, parse_changes, parse_commit, parse_untracked,
+    MAX_LISTING_BYTES, Malformed, Side, Submodules, looks_binary, parse_changes, parse_commit,
+    parse_untracked,
 };
 pub use churn::{CHURN_WINDOW_DAYS, Churn};
 pub use history::{

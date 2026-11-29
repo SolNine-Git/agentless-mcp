@@ -196,7 +196,7 @@ pub struct DriftKey {
 /// One comment finding's identity: its rule and the text it keys on, with no line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommentKey {
-    /// The rule: `suppress`, `banner`, `run`, `private-doc`, or `section`.
+    /// The rule, one of the names in [`comment_rule`](crate::comment_rule).
     pub rule: String,
     /// The text the rule keys on, one line per part.
     pub key: String,
