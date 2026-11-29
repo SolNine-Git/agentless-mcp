@@ -3,11 +3,13 @@
 
 mod changes;
 mod churn;
+mod config;
 mod history;
 mod last_commit;
 mod run;
 mod snapshot;
 mod toplevel;
+mod tracked;
 mod tree;
 mod walk;
 mod worktree;
@@ -19,7 +21,8 @@ mod testing;
 
 pub use changes::{
     BINARY_PROBE_BYTES, COMPARED_STATUSES, Change, MAX_BLOB_OUTPUT_BYTES, MAX_COMMIT_OUTPUT_BYTES,
-    MAX_LISTING_BYTES, Malformed, Side, looks_binary, parse_changes, parse_commit, parse_untracked,
+    MAX_LISTING_BYTES, Malformed, Side, Submodules, looks_binary, parse_changes, parse_commit,
+    parse_untracked,
 };
 pub use churn::{CHURN_WINDOW_DAYS, Churn};
 pub use history::{
@@ -30,6 +33,7 @@ pub use last_commit::LastCommit;
 pub use run::{Failure, Git, GitOutcome, Unfinished};
 pub use snapshot::{SHORT_SHA_LENGTH, Snapshot};
 pub use toplevel::Toplevel;
+pub use tracked::TrackedError;
 pub use walk::{RepoFile, Walk, WalkError, WalkWarning};
 pub use worktree::{
     CleanupNote, MAX_GIT_OUTPUT_BYTES, NO_REPO_CODE, PinError, RunGitError, WORKTREE_DIR, Worktree,

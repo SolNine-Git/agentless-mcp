@@ -103,7 +103,7 @@ fn the_fixture_and_the_catalog_hold_the_same_templates() {
         .iter()
         .map(|(file, key, _, _)| (*file, *key))
         .collect();
-    assert_eq!(cataloged.len(), 418);
+    assert_eq!(cataloged.len(), 459);
     assert_eq!(fixed, cataloged);
 }
 
@@ -156,7 +156,7 @@ fn each_choice_takes_the_form_of_its_count_at_one_and_at_two() {
         })
         .collect();
     assert_eq!(covered, fixed);
-    assert_eq!(covered.len(), 117);
+    assert_eq!(covered.len(), 118);
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
 
@@ -296,4 +296,13 @@ fn the_contract_rules_keep_the_rule_file_checks() {
             "{rule:?}"
         );
     }
+}
+
+#[test]
+fn the_comment_rules_hold_one_row_per_language_in_name_order() {
+    let names: Vec<&str> = (crate::comment_rules().iter())
+        .map(|rules| rules.language)
+        .collect();
+    assert_eq!(names.len(), 22);
+    assert!(names.windows(2).all(|pair| pair[0] < pair[1]), "{names:?}");
 }

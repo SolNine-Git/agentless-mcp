@@ -1,4 +1,10 @@
 pub mod checks
+pub mod checks::comment_rule
+pub const checks::comment_rule::BANNER: &str
+pub const checks::comment_rule::PRIVATE_DOC: &str
+pub const checks::comment_rule::RUN: &str
+pub const checks::comment_rule::SECTION: &str
+pub const checks::comment_rule::SUPPRESS: &str
 pub mod checks::schema
 pub const checks::schema::CALLEE: &str
 pub const checks::schema::CAPTURE: &str
@@ -7,12 +13,15 @@ pub const checks::schema::CC_NEW: &str
 pub const checks::schema::CC_OLD: &str
 pub const checks::schema::CHAIN: &str
 pub const checks::schema::CLONE_INSTANCES: &str
+pub const checks::schema::CODE: &str
+pub const checks::schema::COMMENT_KEYS: &str
 pub const checks::schema::CONTRACT_KEYS: &str
 pub const checks::schema::END_LINE: &str
 pub const checks::schema::FAMILY: &str
 pub const checks::schema::FUNCTION: &str
 pub const checks::schema::KEY: &str
 pub const checks::schema::LINE: &str
+pub const checks::schema::LINTER_KEYS: &str
 pub const checks::schema::MATCH: &str
 pub const checks::schema::MODULE: &str
 pub const checks::schema::OTHER: &str
@@ -56,7 +65,11 @@ impl core::marker::UnsafeUnpin for checks::CalleeTree
 impl core::panic::unwind_safe::RefUnwindSafe for checks::CalleeTree
 impl core::panic::unwind_safe::UnwindSafe for checks::CalleeTree
 pub enum checks::CheckGap
+pub checks::CheckGap::LinterFailed
 pub checks::CheckGap::NoBoundaryGlobs
+pub checks::CheckGap::NoCommentRules(syntax::language::Language, prompts::comment_rule::CommentGroup)
+pub checks::CheckGap::NoLinterBinary
+pub checks::CheckGap::NoLinterConfig
 pub checks::CheckGap::NoRulesForLanguage(syntax::language::Language)
 pub checks::CheckGap::NoTagCache
 impl checks::CheckGap
@@ -98,10 +111,12 @@ impl core::marker::UnsafeUnpin for checks::CloneIndex
 impl core::panic::unwind_safe::RefUnwindSafe for checks::CloneIndex
 impl core::panic::unwind_safe::UnwindSafe for checks::CloneIndex
 pub enum checks::Detail
+pub checks::Detail::Comment(checks::CommentKey)
 pub checks::Detail::Copy(checks::CloneCopy)
 pub checks::Detail::Dodge(checks::ImportDodge)
 pub checks::Detail::Drift(checks::DriftKey)
 pub checks::Detail::Gap(checks::CheckGap)
+pub checks::Detail::Linter(checks::LinterKey)
 pub checks::Detail::Overlap(alloc::boxed::Box<checks::CalleeShare>)
 pub checks::Detail::Reuse(alloc::boxed::Box<checks::NameShare>)
 pub checks::Detail::Unit(checks::UnitDelta)
@@ -180,6 +195,30 @@ impl core::marker::Unpin for checks::Error
 impl core::marker::UnsafeUnpin for checks::Error
 impl core::panic::unwind_safe::RefUnwindSafe for checks::Error
 impl core::panic::unwind_safe::UnwindSafe for checks::Error
+pub enum checks::LinterFailure
+pub checks::LinterFailure::BudgetSpent
+pub checks::LinterFailure::Capped(usize)
+pub checks::LinterFailure::Exited
+pub checks::LinterFailure::Exited::status: alloc::string::String
+pub checks::LinterFailure::Exited::stderr: core::option::Option<alloc::string::String>
+pub checks::LinterFailure::NotRun(alloc::string::String)
+pub checks::LinterFailure::TimedOut(core::time::Duration)
+pub checks::LinterFailure::Unparsed(alloc::string::String)
+impl core::clone::Clone for checks::LinterFailure
+pub fn checks::LinterFailure::clone(&self) -> Self
+impl core::cmp::Eq for checks::LinterFailure
+impl core::cmp::PartialEq for checks::LinterFailure
+pub fn checks::LinterFailure::eq(&self, &Self) -> bool
+impl core::fmt::Debug for checks::LinterFailure
+pub fn checks::LinterFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for checks::LinterFailure
+impl core::marker::Freeze for checks::LinterFailure
+impl core::marker::Send for checks::LinterFailure
+impl core::marker::Sync for checks::LinterFailure
+impl core::marker::Unpin for checks::LinterFailure
+impl core::marker::UnsafeUnpin for checks::LinterFailure
+impl core::panic::unwind_safe::RefUnwindSafe for checks::LinterFailure
+impl core::panic::unwind_safe::UnwindSafe for checks::LinterFailure
 pub enum checks::Match
 pub checks::Match::Body
 pub checks::Match::Collision
@@ -229,6 +268,25 @@ impl core::marker::Unpin for checks::NamedTree
 impl core::marker::UnsafeUnpin for checks::NamedTree
 impl core::panic::unwind_safe::RefUnwindSafe for checks::NamedTree
 impl core::panic::unwind_safe::UnwindSafe for checks::NamedTree
+pub enum checks::NotLinted
+pub checks::NotLinted::Failed(checks::LinterFailure)
+pub checks::NotLinted::NoBinary
+pub checks::NotLinted::NoConfig
+impl core::clone::Clone for checks::NotLinted
+pub fn checks::NotLinted::clone(&self) -> Self
+impl core::cmp::Eq for checks::NotLinted
+impl core::cmp::PartialEq for checks::NotLinted
+pub fn checks::NotLinted::eq(&self, &Self) -> bool
+impl core::fmt::Debug for checks::NotLinted
+pub fn checks::NotLinted::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for checks::NotLinted
+impl core::marker::Freeze for checks::NotLinted
+impl core::marker::Send for checks::NotLinted
+impl core::marker::Sync for checks::NotLinted
+impl core::marker::Unpin for checks::NotLinted
+impl core::marker::UnsafeUnpin for checks::NotLinted
+impl core::panic::unwind_safe::RefUnwindSafe for checks::NotLinted
+impl core::panic::unwind_safe::UnwindSafe for checks::NotLinted
 pub enum checks::Severity
 pub checks::Severity::Advisory
 pub checks::Severity::NotChecked
@@ -452,6 +510,47 @@ impl core::marker::Unpin for checks::CloneState
 impl core::marker::UnsafeUnpin for checks::CloneState
 impl core::panic::unwind_safe::RefUnwindSafe for checks::CloneState
 impl core::panic::unwind_safe::UnwindSafe for checks::CloneState
+pub struct checks::CommentKey
+pub checks::CommentKey::key: alloc::string::String
+pub checks::CommentKey::rule: alloc::string::String
+impl core::clone::Clone for checks::CommentKey
+pub fn checks::CommentKey::clone(&self) -> Self
+impl core::cmp::Eq for checks::CommentKey
+impl core::cmp::PartialEq for checks::CommentKey
+pub fn checks::CommentKey::eq(&self, &Self) -> bool
+impl core::fmt::Debug for checks::CommentKey
+pub fn checks::CommentKey::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for checks::CommentKey
+impl serde_core::ser::Serialize for checks::CommentKey
+pub fn checks::CommentKey::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl core::marker::Freeze for checks::CommentKey
+impl core::marker::Send for checks::CommentKey
+impl core::marker::Sync for checks::CommentKey
+impl core::marker::Unpin for checks::CommentKey
+impl core::marker::UnsafeUnpin for checks::CommentKey
+impl core::panic::unwind_safe::RefUnwindSafe for checks::CommentKey
+impl core::panic::unwind_safe::UnwindSafe for checks::CommentKey
+pub struct checks::CommentState
+pub checks::CommentState::key: alloc::string::String
+pub checks::CommentState::path: alloc::string::String
+pub checks::CommentState::rule: alloc::string::String
+impl core::clone::Clone for checks::CommentState
+pub fn checks::CommentState::clone(&self) -> Self
+impl core::cmp::Eq for checks::CommentState
+impl core::cmp::PartialEq for checks::CommentState
+pub fn checks::CommentState::eq(&self, &Self) -> bool
+impl core::fmt::Debug for checks::CommentState
+pub fn checks::CommentState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for checks::CommentState
+impl serde_core::ser::Serialize for checks::CommentState
+pub fn checks::CommentState::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl core::marker::Freeze for checks::CommentState
+impl core::marker::Send for checks::CommentState
+impl core::marker::Sync for checks::CommentState
+impl core::marker::Unpin for checks::CommentState
+impl core::marker::UnsafeUnpin for checks::CommentState
+impl core::panic::unwind_safe::RefUnwindSafe for checks::CommentState
+impl core::panic::unwind_safe::UnwindSafe for checks::CommentState
 pub struct checks::DriftKey
 pub checks::DriftKey::capture: alloc::string::String
 pub checks::DriftKey::rule: alloc::string::String
@@ -583,6 +682,98 @@ impl core::marker::Unpin for checks::IndexedFiles
 impl core::marker::UnsafeUnpin for checks::IndexedFiles
 impl core::panic::unwind_safe::RefUnwindSafe for checks::IndexedFiles
 impl core::panic::unwind_safe::UnwindSafe for checks::IndexedFiles
+pub struct checks::LintedPair<'a>
+pub checks::LintedPair::linted: core::result::Result<checks::LintedSides, checks::NotLinted>
+pub checks::LintedPair::linter: &'static prompts::linter_rule::Linter
+pub checks::LintedPair::pair: &'a checks::Pair
+impl<'a> core::marker::Freeze for checks::LintedPair<'a>
+impl<'a> core::marker::Send for checks::LintedPair<'a>
+impl<'a> core::marker::Sync for checks::LintedPair<'a>
+impl<'a> core::marker::Unpin for checks::LintedPair<'a>
+impl<'a> core::marker::UnsafeUnpin for checks::LintedPair<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for checks::LintedPair<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for checks::LintedPair<'a>
+pub struct checks::LintedSides
+pub checks::LintedSides::new: alloc::vec::Vec<checks::LinterFinding>
+pub checks::LintedSides::old: alloc::vec::Vec<checks::LinterFinding>
+impl core::clone::Clone for checks::LintedSides
+pub fn checks::LintedSides::clone(&self) -> Self
+impl core::cmp::Eq for checks::LintedSides
+impl core::cmp::PartialEq for checks::LintedSides
+pub fn checks::LintedSides::eq(&self, &Self) -> bool
+impl core::default::Default for checks::LintedSides
+pub fn checks::LintedSides::default() -> Self
+impl core::fmt::Debug for checks::LintedSides
+pub fn checks::LintedSides::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for checks::LintedSides
+impl core::marker::Freeze for checks::LintedSides
+impl core::marker::Send for checks::LintedSides
+impl core::marker::Sync for checks::LintedSides
+impl core::marker::Unpin for checks::LintedSides
+impl core::marker::UnsafeUnpin for checks::LintedSides
+impl core::panic::unwind_safe::RefUnwindSafe for checks::LintedSides
+impl core::panic::unwind_safe::UnwindSafe for checks::LintedSides
+pub struct checks::LinterFinding
+pub checks::LinterFinding::code: alloc::string::String
+pub checks::LinterFinding::fix: core::option::Option<alloc::string::String>
+pub checks::LinterFinding::message: alloc::string::String
+pub checks::LinterFinding::row: u32
+impl core::clone::Clone for checks::LinterFinding
+pub fn checks::LinterFinding::clone(&self) -> Self
+impl core::cmp::Eq for checks::LinterFinding
+impl core::cmp::PartialEq for checks::LinterFinding
+pub fn checks::LinterFinding::eq(&self, &Self) -> bool
+impl core::fmt::Debug for checks::LinterFinding
+pub fn checks::LinterFinding::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for checks::LinterFinding
+impl core::marker::Freeze for checks::LinterFinding
+impl core::marker::Send for checks::LinterFinding
+impl core::marker::Sync for checks::LinterFinding
+impl core::marker::Unpin for checks::LinterFinding
+impl core::marker::UnsafeUnpin for checks::LinterFinding
+impl core::panic::unwind_safe::RefUnwindSafe for checks::LinterFinding
+impl core::panic::unwind_safe::UnwindSafe for checks::LinterFinding
+pub struct checks::LinterKey
+pub checks::LinterKey::code: alloc::string::String
+pub checks::LinterKey::key: alloc::string::String
+impl core::clone::Clone for checks::LinterKey
+pub fn checks::LinterKey::clone(&self) -> Self
+impl core::cmp::Eq for checks::LinterKey
+impl core::cmp::PartialEq for checks::LinterKey
+pub fn checks::LinterKey::eq(&self, &Self) -> bool
+impl core::fmt::Debug for checks::LinterKey
+pub fn checks::LinterKey::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for checks::LinterKey
+impl serde_core::ser::Serialize for checks::LinterKey
+pub fn checks::LinterKey::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl core::marker::Freeze for checks::LinterKey
+impl core::marker::Send for checks::LinterKey
+impl core::marker::Sync for checks::LinterKey
+impl core::marker::Unpin for checks::LinterKey
+impl core::marker::UnsafeUnpin for checks::LinterKey
+impl core::panic::unwind_safe::RefUnwindSafe for checks::LinterKey
+impl core::panic::unwind_safe::UnwindSafe for checks::LinterKey
+pub struct checks::LinterState
+pub checks::LinterState::code: alloc::string::String
+pub checks::LinterState::key: alloc::string::String
+pub checks::LinterState::path: alloc::string::String
+impl core::clone::Clone for checks::LinterState
+pub fn checks::LinterState::clone(&self) -> Self
+impl core::cmp::Eq for checks::LinterState
+impl core::cmp::PartialEq for checks::LinterState
+pub fn checks::LinterState::eq(&self, &Self) -> bool
+impl core::fmt::Debug for checks::LinterState
+pub fn checks::LinterState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for checks::LinterState
+impl serde_core::ser::Serialize for checks::LinterState
+pub fn checks::LinterState::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl core::marker::Freeze for checks::LinterState
+impl core::marker::Send for checks::LinterState
+impl core::marker::Sync for checks::LinterState
+impl core::marker::Unpin for checks::LinterState
+impl core::marker::UnsafeUnpin for checks::LinterState
+impl core::panic::unwind_safe::RefUnwindSafe for checks::LinterState
+impl core::panic::unwind_safe::UnwindSafe for checks::LinterState
 pub struct checks::LoadedModule
 pub checks::LoadedModule::level: u32
 pub checks::LoadedModule::module: alloc::string::String
@@ -703,7 +894,9 @@ impl core::panic::unwind_safe::RefUnwindSafe for checks::NamedFunction
 impl core::panic::unwind_safe::UnwindSafe for checks::NamedFunction
 pub struct checks::Observed
 pub checks::Observed::clone_instances: core::option::Option<alloc::vec::Vec<checks::CloneState>>
+pub checks::Observed::comment_keys: core::option::Option<alloc::vec::Vec<checks::CommentState>>
 pub checks::Observed::contract_keys: core::option::Option<alloc::vec::Vec<checks::HitState>>
+pub checks::Observed::linter_keys: core::option::Option<alloc::vec::Vec<checks::LinterState>>
 pub checks::Observed::units_changed: core::option::Option<alloc::vec::Vec<checks::UnitChange>>
 pub checks::Observed::units_over_threshold: core::option::Option<alloc::vec::Vec<checks::UnitState>>
 impl checks::Observed
@@ -1020,10 +1213,12 @@ impl core::panic::unwind_safe::RefUnwindSafe for checks::Unparsed
 impl core::panic::unwind_safe::UnwindSafe for checks::Unparsed
 pub const checks::CALLEE_OVERLAP: &str
 pub const checks::CLONE_DELTA: &str
+pub const checks::COMMENT_DELTA: &str
 pub const checks::COMPLEXITY_DELTA: &str
 pub const checks::CONTRACT_DRIFT: &str
 pub const checks::CYCLE_DODGE: &str
 pub const checks::FUNCTION_REASONS: metrics::Reasons
+pub const checks::LINTER_DELTA: &str
 pub const checks::REUSE_CANDIDATES: &str
 pub trait checks::LoadChains
 pub fn checks::LoadChains::chain(&mut self, checks::Tree, &str, &str) -> core::result::Result<core::option::Option<alloc::vec::Vec<checks::ChainHop>>, checks::BudgetSpent>
@@ -1042,11 +1237,14 @@ pub fn metrics::Unit::rank(&self) -> (core::cmp::Reverse<u32>, u32)
 pub fn checks::callee_overlap(&[&checks::Pair], &checks::CalleeTree) -> core::result::Result<checks::Outcome, checks::Error>
 pub fn checks::clone_delta(&[&checks::Pair], &checks::CloneIndex, &alloc::collections::btree::set::BTreeSet<(alloc::string::String, u32)>) -> core::result::Result<checks::Outcome, checks::Error>
 pub fn checks::clone_index<B, T>(&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>, &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>, B, T) -> core::result::Result<checks::IndexedFiles, checks::Error> where B: core::ops::function::FnMut(&str, &str, syntax::language::Language) -> core::result::Result<alloc::vec::Vec<metrics::Block>, checks::SideError>, T: core::ops::function::FnMut() -> bool
+pub fn checks::comment_delta(&[&checks::Pair]) -> core::result::Result<checks::Outcome, checks::Error>
 pub fn checks::complexity_delta(&[&checks::Pair], u32) -> core::result::Result<checks::Outcome, checks::Error>
 pub fn checks::contract_drift(&[&checks::Pair], &[alloc::string::String]) -> core::result::Result<checks::Outcome, checks::Error>
 pub fn checks::cycle_dodge(&[&checks::Pair], checks::DodgeTree<'_>) -> core::result::Result<checks::Outcome, checks::Error>
+pub fn checks::linter_delta(&[checks::LintedPair<'_>]) -> core::result::Result<checks::Outcome, checks::Error>
 pub fn checks::measure_blocks(syntax::language::Language, &str) -> core::result::Result<alloc::vec::Vec<metrics::Block>, checks::SideError>
 pub fn checks::pair_language(&str) -> core::option::Option<syntax::language::Language>
 pub fn checks::pair_units<U: checks::Matchable>(&[(&[U], &[U])]) -> alloc::vec::Vec<checks::Pairing>
+pub fn checks::ran(io::runner::Outcome, core::time::Duration, usize) -> core::result::Result<alloc::vec::Vec<checks::LinterFinding>, checks::NotLinted>
 pub fn checks::reuse_candidates<'t>(&[&checks::Pair], &'t checks::NamedTree) -> core::result::Result<checks::Proposed<'t>, checks::Error>
 pub type checks::Link = (usize, usize)

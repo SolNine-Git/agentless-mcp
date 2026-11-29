@@ -171,10 +171,20 @@ fn request(compared: &Compared<'_>) -> Result<LintRequest, String> {
         }
         Compared::Revision { revision, checks } => {
             let revision = revision.utf8("--since")?;
-            (LintForm::Revision { revision }, *checks)
+            (
+                LintForm::Revision {
+                    revision,
+                    limits: None,
+                },
+                *checks,
+            )
         }
     };
-    Ok(LintRequest { form, checks })
+    Ok(LintRequest {
+        form,
+        checks,
+        budget: None,
+    })
 }
 
 // Exit 3 when a finding has a severity that --fail-on names.

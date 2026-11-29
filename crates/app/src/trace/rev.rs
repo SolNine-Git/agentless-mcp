@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use git::{Change, CommitId, Git, GitOutcome, RepoFile};
+use git::{Change, CommitId, Git, GitOutcome, RepoFile, Submodules};
 use graph::{Target, enclosing_symbol, joins_name_graph, parse_target};
 use prompts::messages::{
     HISTORY_GIT_FAILED, TRACE_REV_NO_MATCH, TRACE_REV_NOT_A_NAME, TRACE_REV_SHALLOW,
@@ -257,7 +257,8 @@ pub(super) fn walked_at(
         .files
         .map_err(|refusal| kernel::Error::from(refusal).into());
     let value = value.and_then(|files| {
-        let changes = changed(git.changes(root, named.commit.as_str()))?;
+        let listed = git.changes(root, named.commit.as_str(), Submodules::WithWorkTrees);
+        let changes = changed(listed)?;
         let at = AtCommit::new(git.clone(), named.clone(), changes.as_deref(), &files);
         Ok((files, Tree::At(Arc::new(at))))
     });

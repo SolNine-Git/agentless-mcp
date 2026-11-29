@@ -1390,9 +1390,9 @@ reason, and the candidate is not half-checked.
 
 **`--only CHECK[,CHECK...]` runs a subset of the checks.** Name checks from the
 table below. An unknown name is a usage error (exit 2). `complexity_delta`,
-`contract_drift`, `clone_delta`, `callee_overlap`, `cycle_dodge`, and
-`reuse_candidates` are pair checks: they compare each edited file's whole text
-before and after the change.
+`contract_drift`, `clone_delta`, `callee_overlap`, `cycle_dodge`,
+`reuse_candidates`, `comment_delta`, and `linter_delta` are pair checks: they
+compare each edited file's whole text before and after the change.
 `complexity_delta` and `contract_drift` read only the edited files.
 `clone_delta` also reads every tier-1 source file outside test and fixture
 paths, to find the copies of a block. It reads them only when a change edits a
@@ -1401,7 +1401,10 @@ file in that scope, once for all the candidates of a run, and it stops after
 so only `--since` runs it. `--candidates` and `--diff` leave it out, and an
 `--only` that names it in any other form is a usage error (exit 2).
 `reuse_candidates` reads the action names of every function outside test and
-fixture paths, and runs only when `--only` names it. When `--only` names pair
+fixture paths, and runs only when `--only` names it. `comment_delta` reads only
+the edited files, and runs only when `--only` names it. `linter_delta` runs the
+repository's own linter on the old and the new text of each edited file, and
+runs only when `--only` names it. When `--only` names pair
 checks alone, `lint` skips the symbol scan that the patch checks need. The
 pair checks pair functions across all the files of one candidate, so a
 function moved to another file without other change is not a finding, and a
@@ -1419,7 +1422,10 @@ since the index. Without a tag cache, as on a repository never indexed or with
 `{"reason": "no_tag_cache"}` and parses nothing. Run `agentless-mcp index`, or
 let the MCP server index the repository, to turn it on. `--only
 reuse_candidates` reads the functions of the source files from the tag cache
-in the same way, and without a tag cache it gives one `not_checked` row. An
+in the same way, and without a tag cache it gives one `not_checked` row.
+`--only comment_delta` adds the comment check, which reads only this file.
+`--only linter_delta` adds the linter check, which runs ruff on this file's old
+and new text. An
 `--only` that names another check is a usage error (exit 2). A path that does
 not exist yet is a new file, so every function in `FILE` counts as new. Both
 sides are read as UTF-8 with their line endings kept, up to 1,000,000 bytes
@@ -1434,7 +1440,7 @@ unstaged, and untracked changes all count. For a branch, pass the merge-base:
 `--since "$(git merge-base HEAD main)"`. This form runs the pair checks only.
 Without `--only` it runs `complexity_delta` and `contract_drift`, which read
 only the changed files. `--only` can add `clone_delta`, `callee_overlap`,
-`cycle_dodge`, and `reuse_candidates`.
+`cycle_dodge`, `reuse_candidates`, `comment_delta`, and `linter_delta`.
 An `--only` that names another check is a usage error (exit 2). `--since` with
 `--after` is a usage
 error, and so is a `REV` that names no commit. Each file's old text comes
@@ -1482,13 +1488,20 @@ order), and `sites_total` (how many other instances there are). A
 function; `family`, how many other functions also meet the rule for it;
 `shared`, each shared callee as `{callee, tier, other_tier}`, with its stable
 id and the tier of each function's edge to it; and `other_callees`, each callee
-of the existing function as `{callee, tier}`. A row about text that was not
-read, does not parse, or cannot be measured has no `detail`.
-No other finding has `detail`, and the text form does not print it.
+of the existing function as `{callee, tier}`. A `linter_delta` finding has
+`detail`: `code` (the linter's rule code) and `key` (the source line with
+whitespace collapsed, empty for a syntax error). A `linter_delta` `not_checked`
+row has `detail` `{"reason": "no_linter_config"}`, `{"reason":
+"no_linter_binary"}`, or `{"reason": "linter_failed"}`. A `comment_delta`
+finding has `detail`: `rule` (`suppress`, `banner`, `run`, `private-doc`, or
+`section`) and `key` (the text that the rule keys on, one line per part). A
+`cycle_dodge` finding and a `reuse_candidates` finding also have `detail`. A
+row about text that was not read, does not parse, or cannot be measured has no
+`detail`. No other finding has `detail`, and the text form does not print it.
 
 **`--json` also carries `observed` on a candidate.** It describes the new text,
 not the change, so a later run on the same file can show whether a function
-got simpler, a hit went away, or a copy was removed. It has four lists, each
+got simpler, a hit went away, or a copy was removed. It has six lists, each
 present only when its check measured at least one file of the candidate. An
 empty list means that the check measured and found nothing. An absent list
 means that the check did not measure a file, and `observed` itself is absent
@@ -1509,6 +1522,12 @@ when no list is present.
   tokens, and a copy in the repository after the change. A new copy and its
   original in the same file both appear. The list names blocks, not changes,
   so a later run shows whether a copy went away.
+- `comment_keys`: each comment finding in the new text of every file that
+  `comment_delta` compared, as `{path, rule, key}`, findings the old text had
+  included.
+- `linter_keys`: each linter finding in the new text of every file that
+  `linter_delta` linted, as `{path, code, key}`, findings the old text had
+  included.
 
 Every `unit` in `observed` is the function's qualified name in the new text,
 or `<module>`. A renamed function therefore appears under its new name, while
@@ -1526,9 +1545,11 @@ gate, `--fail-on SEVERITY[,SEVERITY...]` (`warning`, `advisory`,
 is printed.
 
 **One path-scope rule.** Fixture paths, `testdata` directories included, are
-outside every check. Test paths are outside `clone_delta`, `contract_drift`
-and `callee_overlap`, as they are outside `health`. `complexity_delta` checks
-test paths, because test code is maintained code.
+outside every check but `comment_delta` and `linter_delta`. Test paths are
+outside `clone_delta`, `contract_drift` and `callee_overlap`, as they are
+outside `health`. `complexity_delta` checks test paths, because test code is
+maintained code. `comment_delta` checks every path. `linter_delta` checks every
+path in a language with a linter, and the linter's own config excludes paths.
 
 | Check | Severity | Fires when |
 |---|---|---|
@@ -1543,6 +1564,8 @@ test paths, because test code is maintained code.
 | `clone_delta` | advisory | the change adds a block of three or more source lines and 40 or more tokens that has a copy elsewhere in the repository once names, literals, comments, and docstrings are ignored (a Type-2 clone). A block is a function, loop, branch, or try statement. A copy moved to another file, or renamed in place, is not a finding. One finding covers a copied function and the copied blocks inside it |
 | `callee_overlap` | advisory | a function that the change adds or rewrites calls at least 80% of the three or more functions that an existing function calls, and does not call that function. Only `--since` runs it. A function moved to another file or renamed without other change is not a finding |
 | `reuse_candidates` | advisory | a function that the change adds calls and reads mostly the same names as an existing function of the same language: an IDF-weighted Jaccard score of 0.3 or more over the names in call and field position. A row names a candidate to read, not a verdict. Only `--only reuse_candidates` runs it |
+| `comment_delta` | warning | the change adds a lint suppression comment or Rust attribute (`allow`, `expect`, `rustfmt::skip`, or a `cfg_attr` that holds `allow` or `expect`), a banner comment, an own-line comment run or a block comment over 2 lines, a docstring on a Python function whose name starts with `_`, an `Args:`/`Returns:`/`Raises:` section in a public docstring, JSDoc `@param`/`@returns`/`@throws` tags, a Rust doc comment on a trait-impl item or on an item that is not bare `pub`, or a `# Arguments`/`# Returns` section in a Rust doc comment. A finding's key is its rule and its text, with no line, and a key the old text holds as many times is not new, so a moved comment is not a finding. Python, JavaScript, TypeScript, TSX and Rust have rules. A Rust trait or enum member takes its parent's visibility, a `macro_rules!` macro is public only with `#[macro_export]`, and the Rust doc rules skip macro bodies, groups, and the items whose clap, schemars, pyo3 or rmcp attribute publishes their docs. Another tier-1 language gives one `not_checked` row per rule group, with `detail` `{"reason": "no_comment_rules", "language": ..., "group": ...}`. Only `--only comment_delta` runs it |
+| `linter_delta` | advisory | the change adds a finding of the repository's own linter. Python has a row: ruff, run as `.venv/bin/ruff` below the root only when that file resolves inside the root and git tracks nothing at `.venv`, below it, or at the resolved file, in any letter case, and otherwise, or when git cannot answer, as `ruff` on `PATH`. The run gets only `HOME` and the absolute entries of `PATH`, and never goes through `uv run`. It runs only when a `ruff.toml`, a `.ruff.toml`, or a `pyproject.toml` with a `tool.ruff` key is in the file's folder or a folder above it, up to the root. Each text goes on stdin, as `ruff check --force-exclude --stdin-filename REL --output-format json --exit-zero -`, from the root, once for the old text and once for the new; each run gets at most 2 s and at most half of the time the call has left. A finding's key is its code and its source line with whitespace collapsed, every syntax error of one text is one key, and a key the old text holds as many times is not new, so a finding on a moved line is not a finding. A finding names the code, the message, and ruff's fix when it has one. No config or no program gives one `not_checked` row, `no_linter_config` or `no_linter_binary`; a run that exits non-zero, times out, has no time left, or prints output that does not parse gives `linter_failed`, with the exit status and the first stderr line. Only `--only linter_delta` runs it |
 | `contract_drift` | warning | the change adds a silent default or a swallowed error to a boundary module, a file that `boundary_globs` in `.agentless-mcp.json` matches. Each hit is keyed by its rule, the function that holds it, and its text. A hit the code already had is not a finding, and a renamed function keeps its hits, as does a function moved to another file of the same candidate. A hit that moves into another function is a finding |
 
 **`contract_drift` matches syntax, not types or data flow.** Each rule is a
@@ -2011,12 +2034,32 @@ three views. Three things are worth knowing before you set it:
 toward erosion, from 1 to 100. The default is 10.
 
 `erosion_gate` maps a check name to `off`, `advisory`, or `block`. The names it
-takes are `complexity_delta`, `contract_drift`, and `clone_delta`. It is for the
-per-edit erosion hook. `lint` ignores it, because `lint` never blocks. A check
-the key leaves unset takes the hook's `AGENTLESS_EROSION_GATE` default, and
-that includes `clone_delta`: to keep it advisory while it is on trial, set its
-entry to `advisory`. A bad entry is dropped with a warning, and `capabilities`
-shows the entries in force.
+takes are `complexity_delta`, `contract_drift`, `clone_delta`,
+`comment_delta`, and `linter_delta`. It is for the per-edit erosion hook.
+`lint` ignores it, because `lint` never blocks. A check the key leaves unset
+takes the hook's `AGENTLESS_EROSION_GATE` value when it is `advisory` or
+`block`, and otherwise its built-in mode: `block` for `comment_delta`,
+`advisory` for the others. The variable sets `clone_delta` too: to keep it
+advisory while it is on trial, set its entry to `advisory`. A bad entry is
+dropped with a warning, and `capabilities` shows the entries in force.
+
+The erosion-scan hook (`agentless-mcp hook erosion-scan`, on `PostToolUse` for
+`Bash`, on `Stop` and on `SubagentStop`) covers the writes that skip the Write
+and Edit tools. A shell write marks the repository of the working folder, of
+each `cd`, `pushd` and `git -C` folder, and of each source path in the command,
+at most 6. The scan runs only the checks that are in `block` mode for a
+repository. It reads each tier-1 file that changed since the closest merge base
+of `main`, `develop` and `master`, committed or not, up to 300 files. A deleted
+file does not count. Its report starts with "Erosion gate findings after this
+shell write:" or "Erosion gate findings before this stop:" and asks for an edit
+of each flagged file, which it names by its absolute path. When more than 300
+files changed, the report says how many
+the scan did not check. The scan skips a repository whose own git config sets a
+`filter.*`, `diff.*.textconv` or `diff.*.command` key, because git diff can run
+that program. A skipped repository or an unchecked file logs the run as
+`degraded` in `AGENTLESS_EROSION_SCAN_LOG`. `AGENTLESS_EROSION_SCAN_IGNORE`
+lists the repository roots that it never scans, and
+`AGENTLESS_EROSION_GATE=off` turns it off.
 
 `boundary_globs` lists the modules that parse foreign data, the only files
 `lint`'s `contract_drift` checks. It is empty by default. It holds at most 64

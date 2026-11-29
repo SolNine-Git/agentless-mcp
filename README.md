@@ -158,9 +158,11 @@ It compares `REL` as the working tree holds it with the whole proposed text in
 `FILE`, and it runs only the pair checks. The erosion gate hook calls lint this
 way. `lint --since REV` is the review mode. It compares each file changed since
 the commit `REV` with its text in the working tree, and it runs only the pair
-checks. Both forms run `clone_delta` only when `--only` names it. Fixture
-paths, `testdata` directories included, are outside every check, and test
-paths are outside every check but `complexity_delta`.
+checks. Both forms run `clone_delta`, `comment_delta` and `linter_delta` only
+when `--only` names them. Fixture paths, `testdata` directories included, are
+outside every check but `comment_delta` and `linter_delta`, and test paths are
+outside every check but `complexity_delta`, `comment_delta` and
+`linter_delta`.
 
 By default `lint` exits 0 whatever it found. For a CI gate, `--fail-on
 SEVERITY[,SEVERITY...]` (`warning`, `advisory`, `not_checked`) exits 3 when a
@@ -345,7 +347,8 @@ fixed on the argv, and `log.showSignature=false` keeps a repository-local
 `gpg.program` from running on every `git log`, which is what the receipt's
 churn count and `history` read. The CLI's patch sandbox passes `--no-textconv`
 on its diff, the one control git offers over a repository-named textconv
-driver.
+driver. The change listing of `lint --since` and the erosion scan passes
+`--no-ext-diff` and `--no-textconv` too.
 
 Two `GIT_` variables survive the environment scrub: `GIT_CONFIG_GLOBAL` and
 `GIT_CONFIG_NOSYSTEM`. They move where git reads configuration from rather
@@ -649,14 +652,25 @@ measure, not a measure of the patch. The record is
 `agentless-mcp hook erosion` checks each Claude Code `Write` and `Edit` call
 before the call lands. It computes the whole text the call would leave on
 disk, runs lint on that text in its own process, and reports what the change
-makes worse. The checks are `complexity_delta`, `contract_drift`, and
-`clone_delta`. `complexity_delta` reports a function above the complexity
-threshold that gets more complex, a function that crosses the threshold, and
-a new function above it. `contract_drift` reports a silent
+makes worse. The checks are `complexity_delta`, `contract_drift`,
+`clone_delta`, `comment_delta`, and `linter_delta`. `complexity_delta` reports
+a function above the complexity threshold that gets more complex, a function
+that crosses the threshold, and a new function above it. `contract_drift` reports a silent
 default or a swallowed error in a module that `boundary_globs` names.
 `clone_delta` reports a block of 3 or more source lines and 40 or more tokens
 that the change adds while the repository already has a copy of it, with
-names and literals ignored.
+names and literals ignored. `comment_delta` reports a lint suppression, a
+banner, a comment over 2 lines, or a docstring or JSDoc tag that the comment
+rules forbid, when the change adds it to a Python, JavaScript, TypeScript or
+TSX file. `linter_delta` reports each ruff finding that the change adds to a
+Python file, with ruff's fix when it has one. It runs the repository's own
+`.venv/bin/ruff` only when that file resolves inside the repository and git
+tracks nothing at `.venv`, below it, or at the resolved file, in any letter
+case, so a clone cannot supply the binary. Otherwise, and when git cannot
+answer, it runs `ruff` from an absolute `PATH` entry. It never runs `uv run`,
+and it runs only when a `ruff.toml`, `.ruff.toml`, or a `pyproject.toml` with a
+`tool.ruff` key is in the file's folder or above it, up to the root. With no
+config or no ruff, the check is off for that edit.
 
 **Modes.** Each check has one mode: `off`, `advisory`, or `block`.
 
@@ -670,9 +684,10 @@ names and literals ignored.
 The repository's `erosion_gate` key in `.agentless-mcp.json` sets a mode per
 check, for example `{"erosion_gate": {"complexity_delta": "block"}}`. A check
 that the key leaves unset takes `AGENTLESS_EROSION_GATE` (`advisory` or
-`block`). Without that variable, the check takes `advisory`. The variable sets
-`clone_delta` too, so `AGENTLESS_EROSION_GATE=block` blocks on copies. To keep
-`clone_delta` advisory while it is on trial, set
+`block`). Without that variable, the check takes its built-in mode: `block`
+for `comment_delta`, `advisory` for the others, `linter_delta` included. The
+variable sets `clone_delta` too, so `AGENTLESS_EROSION_GATE=block` blocks on
+copies. To keep `clone_delta` advisory while it is on trial, set
 `{"erosion_gate": {"clone_delta": "advisory"}}`.
 `AGENTLESS_EROSION_GATE=off` turns the gate off on the whole machine, and it
 wins over every repository key.
@@ -780,6 +795,44 @@ a repository only when the report says that the check qualifies: at least 50
 applied findings, and a labeled precision of 90% or more. The log cannot show
 the third condition. Confirm that the check's rules and message did not change
 after its trial started.
+
+### Erosion scan (shell writes)
+
+A write that skips the `Write` and `Edit` tools, such as `cat >`, `sed -i`,
+`tee`, `cp` or `Path.write_text` inside `python -c`, skips the erosion gate.
+`agentless-mcp hook erosion-scan` covers those writes on three events:
+`PostToolUse` for `Bash`, `Stop`, and `SubagentStop`. `hook install` writes
+all three entries, and `contrib/hooks/settings-example.json` holds them.
+
+- On a shell write, the hook finds the git root of the working folder, of each
+  `cd`, `pushd` and `git -C` folder, and of each source path in the command, at
+  most 6 roots. A relative path after a `cd` starts from its folder. It records
+  each root for the session, then compares each root with the closest merge
+  base of `main`, `develop` and `master` (local or `origin`, by the fewest
+  commits ahead; with none, `HEAD`). It runs only the checks that are in
+  `block` mode for that root, and it reads at most 300 changed files of up to
+  400 KB each. A deleted file does not count. It skips a root whose own git
+  config sets a `filter.*`, `diff.*.textconv` or `diff.*.command` key, because
+  git diff can run that program. It exits 2 with each finding that the session has not been
+  shown yet, after "Erosion gate findings after this shell write:", then a line
+  that asks for an edit of each flagged file, then "This write skipped the
+  Write/Edit gate. Fix these now." When more than 300 files changed, the report
+  says how many the scan did not check.
+- On `Stop` and `SubagentStop`, the hook scans every root that a shell write
+  recorded for the session and exits 2 with every finding still on disk, after
+  "Erosion gate findings before this stop:", then "Fix these before you end the
+  turn." When `stop_hook_active` is set, it exits 0.
+- `AGENTLESS_EROSION_GATE=off` turns this hook off too. Any internal error,
+  a malformed payload, and a scan past the 5 s deadline exit 0 and are logged.
+
+| Variable | Effect |
+|---|---|
+| `AGENTLESS_EROSION_SCAN_IGNORE` | Absolute repository roots, separated by `:`, with `~` expanded, that the hook never scans. Use it for checkouts that this machine only pulls. |
+| `AGENTLESS_EROSION_SCAN_LOG` | A file path. The hook appends one JSON line per run. A skipped root or an unchecked file makes the reason `degraded`. |
+
+On the largest local branch, `agentless-mcp lint --since <merge base> --only
+comment_delta` took a median of 0.46 s and a maximum of 0.96 s over 5 runs
+(246 changed files, 164 of them source files).
 
 ### Navigation craft for the agent
 

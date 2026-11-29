@@ -1,5 +1,283 @@
 # Changelog
 
+## 0.11.0rc3 -- 2026-11-28
+
+### Added
+
+- **`comment_delta`, the comment check, blocks in the erosion gate by
+  default.** It reports each comment finding that an edit adds: a lint
+  suppression, a banner comment, an own-line comment run or a block comment
+  over 2 lines, a docstring on a Python function whose name starts with `_`,
+  an `Args:`/`Returns:`/`Raises:` section in a public docstring, JSDoc
+  `@param`/`@returns`/`@throws` tags, a Rust `allow`, `expect`,
+  `rustfmt::skip` or `cfg_attr` suppression attribute, a Rust doc comment on
+  a trait-impl item or on an item that is not bare `pub`, and a
+  `# Arguments`/`# Returns` section in a Rust doc comment. A finding's key is
+  its rule and its text with no line, and old and new keys compare as
+  multisets per file, as `~/.claude/hooks/comment_rules.py` does, so a moved
+  comment is no finding. The rows for Python, JavaScript, TypeScript, TSX and
+  Rust live in `crates/prompts/data/comment_rules.json`. bash, C, C++, Java
+  and Lua have run, block and banner rows too, with their doc forms exempt
+  (Doxygen `///`, `//!`, `/**` and `/*!`, Javadoc `/**`, Lua `---` and
+  `--[[--`) and their directives exempt (a shebang, `# shellcheck source=`,
+  and `clang-format off` and `on`) (U2). The Rust rules read
+  the tree-sitter parse with every comment and string literal blanked, and
+  port the reference's scope walk: trait and enum members take the parent's
+  visibility, `macro_rules!` needs `#[macro_export]`, and macro bodies,
+  groups and the items of clap, schemars, pyo3 and rmcp attributes are
+  exempt. Every other language file declares a gap per rule group
+  (`follow_up` for the doc and suppression groups of bash, c, cpp, java and
+  lua; `doc_attachment` for go and
+  ruby; `tier_two`; and `data_language`), and a tier-1 file in such a
+  language gives one `not_checked` row per group with the gap
+  `no_comment_rules`, which the hook logs under `off_by_config`. The check is opt-in in `lint`: only `--only
+  comment_delta` runs it. `GatedCheck::CommentDelta` has the built-in mode
+  `block`, and a block by it ends with the four rule lines of
+  `comment_gate.py` and "Delete the flagged text, then retry the edit. Do not
+  reword it." gate-report tracks its findings by `detail.key` and the new
+  `observed.comment_keys` (plan D3, U1a and U1b). The 50 cases of
+  `crates/checks/fixtures/comments.json` hold the outcomes that
+  `comment_rules.py` gives on each case, recorded once. A parity run of the
+  check and `comment_rules.py` over the 4,161 local `.py`, `.js`, `.ts`,
+  `.tsx` and `.rs` files, each as a new file and against its text at `HEAD~5`
+  or its first commit (8,134 comparisons), agreed on the key multisets of
+  8,132. The 2 others are files over the 1 MB per-file cap, which agentless
+  does not read. Three mutations of each of the 853 Rust files (each bare
+  `pub` removed, each made `pub(crate)`, and a `# Arguments` line after each
+  `///` line) agreed on all 2,559, with 4,078 non-public and 4,046 section
+  findings.
+- **`linter_delta`, the per-file linter check, with a ruff row (PB-86,
+  plan D4, U3).** It runs the repository's own linter on the old and the new
+  text of each edited file and reports each finding that the edit adds, as
+  an advisory row with the code, the message, and the linter's fix when it
+  gives one. A finding's key is its code and its source line with whitespace
+  collapsed; every syntax-error finding of one text is one key; old and new
+  keys compare as multisets, so a finding on a moved line is no finding. The
+  rows live in `crates/prompts/data/linter_rules.json`: python has the ruff
+  row, and every other language file declares a gap (`follow_up`,
+  `tier_two`, `data_language`), which a test requires. ruff runs as
+  `<root>/.venv/bin/ruff` only when that file resolves inside the root and
+  the index holds nothing at `.venv`, below it, or at the resolved file, in
+  any letter case (the new `Git::tracks`, one `ls-files --cached` call with
+  a `:(literal,icase)` pathspec), so a committed program, a committed
+  symlink, or a submodule at `.venv` never runs on the first edit after a
+  clone. Otherwise, and when git cannot answer, `ruff` runs from `PATH`,
+  never `uv run`, from the root with only `HOME` and the absolute entries of
+  `PATH`, since an empty or relative entry would search the root. It runs
+  as `ruff check --force-exclude --stdin-filename=REL --output-format json
+  --exit-zero -`, and only when a `ruff.toml`, `.ruff.toml`, or a
+  `pyproject.toml` whose TOML has a
+  `tool.ruff` key is in the file's folder or above it, up to the root. Each
+  run gets the lesser of 2 s and half the time the call has left
+  (`LintRequest.budget`, which the hook sets to its lint budget). No config
+  (`no_linter_config`) and no program (`no_linter_binary`) are off by config;
+  a non-zero exit, a timeout, a spent budget, or output that does not parse
+  is a `linter_failed` gap whose message holds the exit status and the first
+  stderr line. stdout parses only on exit 0, into typed findings; the parser
+  tests run on recorded JSON of ruff 0.15.16, 0.16.3 and 0.17.6
+  (`crates/checks/fixtures/ruff.json`). The check is opt-in in `lint` and
+  keeps every path in a language with a linter row, tests and fixtures
+  included, since ruff's own config excludes paths. `GatedCheck::LinterDelta`
+  has the built-in mode `advisory`, and its block fix line is the shared
+  "Change the code as each blocking finding says". gate-report tracks its
+  findings by `detail.code` and `detail.key` and the new
+  `observed.linter_keys`. Every test uses a fake runner: no test starts ruff.
+- **`io::Spec` takes an optional stdin input.** The runner writes it on its
+  own thread while it reads stdout and stderr, all under the one timeout, so
+  a child that never reads stdin cannot stall the write; a child that closes
+  stdin early keeps its output. Tests cover a 1 MiB input through `cat`, a
+  child that exits without reading, and one that sleeps without reading.
+
+- **`hook erosion-scan`, the erosion gate for writes that skip Write and Edit
+  (U4).** It runs on `PostToolUse` for `Bash`, on `Stop` and on `SubagentStop`.
+  On a shell write (the forms of `WRITE_SHELL` in `comment_gate_scan.py`:
+  a redirect, `tee`, `sed -i`, `perl -i`, `write_text`, `patch`, `cp`, `mv`
+  and the rest) it finds the git root of the working folder and of each tier-1
+  source path in the command, at most 6, less each root that
+  `AGENTLESS_EROSION_SCAN_IGNORE` lists (absolute paths, `:`-separated, `~`
+  expanded), and records each root for the session as an exclusive-create
+  file under `agentless_scan/<sha256(session)>/repos/`. It then runs `lint`
+  against the closest merge base of `main`, `develop` and `master` (local or
+  `origin`, by the fewest commits ahead, with `HEAD` when there is none),
+  with only the checks that are in `block` mode for that root, and exits 2
+  with each finding the session has not seen, in the block layout of the
+  erosion gate with each file named by its absolute path, then "This write
+  skipped the Write/Edit gate. Fix these now." `comment_gate_scan.py` named a
+  file by its root's folder name, which two repositories can share, and the
+  Read and Edit tools take only an absolute path.
+  A `Stop` or `SubagentStop` scans every recorded root and exits 2 with every
+  finding still on disk, then "Fix these before you end the turn."; with
+  `stop_hook_active` set it exits 0. A malformed payload, any internal error
+  and a scan past the 5 s deadline exit 0 and go to
+  `AGENTLESS_EROSION_SCAN_LOG`. `AGENTLESS_EROSION_GATE=off` turns it off.
+  The deadline is 5 s, so the settings timeout is 15 s: `lint --since <merge
+  base> --only comment_delta` on the largest local branch (athenaeum,
+  `fix/audit-followups`, 246 changed files) took a median of 0.46 s and a
+  maximum of 0.96 s over 5 runs of a release build at 1e67553, and 3 times
+  the maximum is 2.9 s. `Hook::events` lists the events of a hook and
+  `hook::entries` gives one row for each hook and event, so `hook status`
+  names a row `erosion-scan (PostToolUse)`, `erosion-scan (Stop)` and
+  `erosion-scan (SubagentStop)`. An install of the earlier seven hooks still
+  reads as current for those seven. The hook states the shell-write table
+  with `regex`, the one approved crate that `crates/hook` now uses. `git`
+  gains `Git::closest_base`, and `LintForm::Revision` gains `limits`
+  (`RevisionLimits`: at most 300 compared files in path order and 400,000
+  bytes of a working-tree file, each skip a `not_checked` row), which the
+  command line sets to none.
+
+### Changed
+
+- **Every hook record and mode line names `linter_delta`.** Each record's
+  `modes` gains `"linter_delta": "advisory"` (or the `AGENTLESS_EROSION_GATE`
+  value), its `checks` gains `linter_delta`, the advisory mode line ends
+  `comment_delta block, linter_delta advisory.`, and each record of a Python
+  edit that reached the verdict gains `linter_delta` under `off_by_config`,
+  because no hook scenario repository has a ruff config. The `all_off`
+  scenario and its two cache states turn `linter_delta` off too. The hook
+  fixtures `modes.json` (44 cases), `classify.json` (17), `scenarios.json`
+  and `states.json`, the goldens `hooks/erosion.write.{txt,stdout}` (cl100k
+  156 to 161 and 133 to 138), the guide fixtures, and the fixtures that list
+  the lint checks or the gated checks change for this and nothing else.
+- **gate-report reads comment and linter keys through one path.**
+  `Tracked::Comment` became `Tracked::Keyed` with the list it reads, so
+  `comment_delta` and `linter_delta` share the parse and the acted-on rule.
+
+- **`hook install` writes 10 entries, and the hook usage, the status note and the
+  agent guide name `erosion-scan`.** `hook install` reports `added 10` on a
+  fresh file (it was 7), `hook status` and the server's hook note count 10
+  entries and label the three rows of `erosion-scan` by event, the `hook`
+  usage ends "erosion, ledger-reset or erosion-scan", `contrib/hooks/
+  settings-example.json` gains the `Bash` group under `PostToolUse` and the
+  `Stop` and `SubagentStop` events, and the guide's project-defaults section
+  gains one paragraph on the scan.
+
+- **Every hook record and mode line names `comment_delta`.** Each record's
+  `modes` gains `"comment_delta": "block"` (the built-in mode) and its
+  `checks` gains `comment_delta`; the advisory mode line ends `clone_delta
+  advisory, comment_delta block.`; each record of a Python, JavaScript,
+  TypeScript, TSX or Rust edit gains `"observed": {..., "comment_keys":
+  []}`; and a record of an edit in another tier-1 language gains
+  `comment_delta` three times under `off_by_config`. The `erosion_gate` unknown-entry warning lists
+  `comment_delta` among the gated checks, and the warning for a bad
+  `AGENTLESS_EROSION_GATE` ends "so each check takes its built-in mode", not
+  "so advisory applies". The hook fixtures `modes.json` (44 cases),
+  `classify.json` (17), `scenarios.json` and `states.json`, the goldens
+  `hooks/erosion.write.{txt,stdout}` (cl100k 152 to 156 and 129 to 133), and
+  the fixtures that list the lint checks or the gated checks change for this
+  and nothing else. The `all_off` scenario and its two cache states now turn
+  `comment_delta` off too, so they still test the skip of a hook with every
+  check off.
+
+- **A blocked edit ends with a fix line, not the mode line.** When an
+  erosion gate finding blocks, the text after the findings is "Change the
+  code as each blocking finding says, then retry the edit." in place of
+  "Erosion gate mode: ... Change it with the erosion_gate key in
+  .agentless-mcp.json or the AGENTLESS_EROSION_GATE variable", so the
+  block text no longer names the switch that turns the block off. Advisory
+  text keeps the mode line. The block cases of the hook fixtures
+  `classify.json` (6), `scenarios.json` (13) and `states.json` (26) change
+  that last line and nothing else
+  (docs/plans/2026-11-27_erosion-comment-and-lint-checks.md, D2).
+- **Each gated check has a built-in mode.** A check takes the repository's
+  `erosion_gate` entry, then `AGENTLESS_EROSION_GATE` when it is `advisory`
+  or `block`, then its own built-in mode (`GatedCheck::built_in_mode`).
+  `complexity_delta`, `contract_drift` and `clone_delta` keep `advisory`, so
+  no check resolves to a different mode (plan D1).
+- **The erosion-scan report names the write or the stop, and asks for an
+  edit.** It starts with "Erosion gate findings after this shell write:" on
+  `PostToolUse` and "Erosion gate findings before this stop:" on `Stop` and
+  `SubagentStop`, not "Erosion gate blocked this edit:". Its fix line is "Edit
+  each flagged file to delete the flagged text. Do not reword it." or "Edit
+  each flagged file to change the code as each finding says.", with no retry:
+  no edit was blocked, and a retry of the same write exits 0. The closing
+  lines stay. The shared layout takes the header and the tail as inputs.
+- **A `comment_delta` block prints only the rule lines of the rules that
+  fired.** `run` and `banner` print the banner line, `suppress` the
+  suppression line, and `private-doc` and `section` the docstring and section
+  lines, then the instruction line. The gate's block for one 3-line comment
+  drops from 133 to 57 cl100k tokens, and its fix tail from 106 to 30
+  (`app::tokens::Cl100k` on the stderr of the installed build and of this
+  tree).
+- **The agent guide describes the scan and the `comment_delta` detail.** The
+  scan reads each tier-1 file that changed since the merge base, up to 300,
+  not only the files that a shell write changed. A `comment_delta` finding has
+  `detail` `{rule, key}`, and `cycle_dodge` and `reuse_candidates` findings
+  also have `detail`. The guide fixtures change for this text only.
+- **In bash, `comment_delta` does not count the header comment run.** The
+  comment run that starts on line 1, or on the line after a shebang, is the
+  script's doc form. Every later run of 3 or more lines still counts.
+- **`ChildRunner` and `SystemRunner` moved to their own module**
+  (`crates/app/src/runner.rs`). This removes an import cycle between
+  `env.rs` and `linter.rs`.
+
+### Fixed
+
+- **A deleted file takes no place under the scan's file limit, and a branch
+  over the limit is degraded.** A branch that deleted `a000.py` to `a299.py`
+  and added `z.py` with a 3-line comment exited 0 with the reason `clean`,
+  because the 300 deletions filled the limit in path order. A run with
+  `RevisionLimits` now drops each deleted file first, as the Python scan's
+  `--diff-filter=d` did, so the scan reports `z.py:1`. A function that moved
+  out of a deleted file reads as new in such a run. The new
+  `LintCandidate.skipped_files` counts the files that the limit left out. The
+  JSON leaves it out, since the coverage row states it. A scan that left out
+  a file logs `degraded` with the count under the new `unchecked` key, and
+  its report gains "The scan did not check N changed files: it compares at
+  most 300 changed files in each repository."
+- **The scan skips a repository whose own git config names a filter or a
+  diff program.** `git diff --raw` hashes a stat-dirty file through
+  `filter.<name>.clean`, so a shell write could run a program from
+  `.git/config` while the log said `clean`. The new `Git::local_program_keys`
+  (one `git config --show-scope --name-only -z --get-regexp` call, 5 s) lists
+  each `filter.*`, `diff.*.textconv` and `diff.*.command` key of the local and
+  worktree config, includes read. The scan skips a root that has one and logs
+  it under the new `skipped` key with the reason `degraded`. The system and
+  global config, such as git-lfs's filter, do not count. The change listing
+  of the scan and of `lint --since` (`Git::changes`) also passes
+  `--no-ext-diff` and `--no-textconv`, so no diff driver's program runs there
+  if a key passes the list. A new test sets `core.fsmonitor` to a program in a
+  repository's local config and proves that the listing never starts it,
+  since the hardening prefix pins `core.fsmonitor=false` on every call.
+- **A `>` inside quotes is no redirect.** The write test splits each line of
+  the command with the quote-aware operator split of the read-card parser, so
+  `rg 'fn x() -> Y' src` is no write and starts no scan. A line that does not
+  split, such as one with an open quote, reads every `>` as before.
+  `cmd >> /dev/null` is no longer a write.
+- **A write after `cd` to another repository scans that repository.** The
+  scan takes the folder of each `cd`, `pushd` and `git -C` in the command as a
+  root, and reads a relative path after a `cd` or a `pushd` from its folder,
+  so `cd /other/repo && cat > c.py <<'EOF'` marks and scans `/other/repo`, and
+  a later Stop reaches it. The cap of 6 roots and
+  `AGENTLESS_EROSION_SCAN_IGNORE` still apply. A folder that the shell
+  expands (`$`, a backtick, a glob) is not read.
+- **`linter_delta` no longer reads a large or special `pyproject.toml`.** It
+  does not read a `pyproject.toml` that is over 1 MiB or is not a regular
+  file. Such a file counts as no config.
+- **`linter_delta` passes `--stdin-filename=<path>` as one word.** A path
+  that starts with `-` is then not read as a ruff flag.
+- **The scan does not check the work tree of a submodule.** A clean filter in
+  a submodule's own config ran while the scan listed the changes of the
+  superproject, and `Git::local_program_keys` reads only the config of the
+  superproject. The scan never lints inside a submodule, so its listing now
+  passes `--ignore-submodules=dirty` (the new field
+  `RevisionLimits.submodules`, set to the new `git::Submodules::CommitsOnly`).
+  Git then reads no file of a submodule's work tree. A submodule whose
+  recorded commit changed still gives its `not_checked` row. `lint --since`
+  sets no limits, so its output does not change: it still reports a dirty
+  submodule as not checked. A test proves that the scan does not run a clean
+  filter from a submodule's config, and that a plain `git diff` runs it. A
+  second test proves that a run with no limits still gives the row of a dirty
+  submodule, and that a run with `CommitsOnly` gives none.
+- **The change listing never fetches a missing blob.** In a partial clone,
+  the rename detection of `git diff -M` can fetch a missing blob, and so
+  start the program that `remote.origin.uploadpack` names. `Git::changes` now
+  runs with `GIT_NO_LAZY_FETCH=1`, as `merge-base`, `rev-list` and `cat-file`
+  already do. A missing blob fails the listing: `lint --since` and the scan
+  give their `not_checked` row, and a `trace` at a revision or `diff:<rev>`
+  refuses with the git note. A test proves that the listing in a partial
+  clone does not start the `uploadpack` program, and that a plain `git diff`
+  starts it.
+
 ## 0.11.0rc2 -- 2026-11-27
 
 Each cl100k count of the tool surface in this section uses one method:

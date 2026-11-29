@@ -1,8 +1,13 @@
 //! Lint's rows sorted into blocking and advisory findings, gaps, and checks off by design, and
 //! the text and exit code each outcome gives.
 
+use checks::comment_rule::{BANNER, PRIVATE_DOC, RUN, SECTION, SUPPRESS};
 use checks::{CheckGap, Detail, Finding, PairFinding, Severity};
 use io::{CONFIG_FILENAME, GateMode, GatedCheck};
+use prompts::messages::{
+    COMMENT_GATE_FIX, COMMENT_GATE_RULE_BANNERS, COMMENT_GATE_RULE_DOCSTRINGS,
+    COMMENT_GATE_RULE_SECTIONS, COMMENT_GATE_RULE_SUPPRESSIONS, EROSION_GATE_FIX,
+};
 use serde::Serialize;
 
 use crate::ENV_GATE;
@@ -16,10 +21,30 @@ const BLOCK_HEADER: &str = "Erosion gate blocked this edit:";
 const ADVISORY_HEADER: &str =
     "Erosion gate findings for this edit (advisory, the edit is not blocked):";
 const ADVISORY_LABEL: &str = "Advisory findings (these do not block):";
+// The rule lines of each group of comment rules, in the order of the reference's rule list.
+const COMMENT_RULE_LINES: [(&[&str], &[&str]); 3] = [
+    (
+        &[PRIVATE_DOC, SECTION],
+        &[COMMENT_GATE_RULE_DOCSTRINGS, COMMENT_GATE_RULE_SECTIONS],
+    ),
+    (&[RUN, BANNER], &[COMMENT_GATE_RULE_BANNERS]),
+    (&[SUPPRESS], &[COMMENT_GATE_RULE_SUPPRESSIONS]),
+];
+
+// The last fix line of each kind of check: a change of the code, or a deletion of a comment.
+pub(crate) struct Fixes {
+    pub(crate) change: &'static str,
+    pub(crate) comment: &'static str,
+}
+
+const GATE_FIXES: Fixes = Fixes {
+    change: EROSION_GATE_FIX,
+    comment: COMMENT_GATE_FIX,
+};
 
 #[derive(Debug, Default)]
 pub(crate) struct Verdict<'a> {
-    blocking: Vec<&'a Finding>,
+    blocking: Vec<&'a PairFinding>,
     advisory: Vec<&'a Finding>,
     gaps: Vec<&'a Finding>,
     off: Vec<&'static str>,
@@ -53,7 +78,7 @@ pub(crate) fn classify(rows: &[PairFinding], modes: Modes) -> Result<Verdict<'_>
         let mode = modes.of(check);
         verdict.logged.push(Logged::of(row, mode));
         if mode == GateMode::Block {
-            verdict.blocking.push(finding);
+            verdict.blocking.push(row);
         } else {
             verdict.advisory.push(finding);
         }
@@ -78,6 +103,11 @@ fn off_by_config(row: &PairFinding) -> bool {
             checks::CONTRACT_DRIFT,
             CheckGap::NoBoundaryGlobs | CheckGap::NoRulesForLanguage(_)
         ) | (checks::CLONE_DELTA, CheckGap::NoTagCache)
+            | (checks::COMMENT_DELTA, CheckGap::NoCommentRules(..))
+            | (
+                checks::LINTER_DELTA,
+                CheckGap::NoLinterConfig | CheckGap::NoLinterBinary
+            )
     )
 }
 
@@ -159,17 +189,29 @@ fn advisory_reply(text: &str) -> Result<String, Halt> {
         .map_err(|error| Halt::internal(format!("TypeError: {error}")))
 }
 
-// The text the model reads: blocking findings first, at most 15 lines, then the mode.
-pub(crate) fn findings_text(blocking: &[&Finding], advisory: &[&Finding], modes: Modes) -> String {
+// The text the model reads: blocking findings first, at most 15 findings, then the mode, or the
+// fix lines when a finding blocks.
+fn findings_text(blocking: &[&PairFinding], advisory: &[&Finding], modes: Modes) -> String {
+    let (header, tail) = if blocking.is_empty() {
+        (ADVISORY_HEADER, vec![mode_line(modes)])
+    } else {
+        (BLOCK_HEADER, fix_lines(blocking, &GATE_FIXES))
+    };
+    let blocking: Vec<&Finding> = blocking.iter().map(|row| &row.finding).collect();
+    laid_out(header, &blocking, advisory, tail)
+}
+
+// The header, the blocking findings, the advisory findings, at most 15 in all, then the tail.
+pub(crate) fn laid_out(
+    header: &str,
+    blocking: &[&Finding],
+    advisory: &[&Finding],
+    tail: Vec<String>,
+) -> String {
     let listed_blocking = &blocking[..blocking.len().min(MAX_LISTED)];
     let room = MAX_LISTED - listed_blocking.len();
     let listed_advisory = &advisory[..advisory.len().min(room)];
     let hidden = blocking.len() + advisory.len() - listed_blocking.len() - listed_advisory.len();
-    let header = if blocking.is_empty() {
-        ADVISORY_HEADER
-    } else {
-        BLOCK_HEADER
-    };
     let mut lines = vec![header.to_owned()];
     lines.extend(listed_blocking.iter().map(|finding| line(finding)));
     if !blocking.is_empty() && !listed_advisory.is_empty() {
@@ -179,12 +221,57 @@ pub(crate) fn findings_text(blocking: &[&Finding], advisory: &[&Finding], modes:
     if hidden > 0 {
         lines.push(format!("...and {hidden} more findings"));
     }
-    lines.push(mode_line(modes));
+    lines.extend(tail);
     lines.join("\n")
 }
 
 fn line(finding: &Finding) -> String {
     format!("{}:{}: {}", finding.path, finding.line, finding.message)
+}
+
+// The fix block of each check that blocks, in config order. A line that two checks share prints
+// once.
+pub(crate) fn fix_lines(blocking: &[&PairFinding], fixes: &Fixes) -> Vec<String> {
+    let mut lines: Vec<&str> = Vec::new();
+    for check in GatedCheck::ALL {
+        let rows: Vec<&PairFinding> = (blocking.iter().copied())
+            .filter(|row| row.finding.check == check.name())
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        for line in fix_block(check, &rows, fixes) {
+            if !lines.contains(&line) {
+                lines.push(line);
+            }
+        }
+    }
+    lines.into_iter().map(str::to_owned).collect()
+}
+
+fn fix_block(check: GatedCheck, rows: &[&PairFinding], fixes: &Fixes) -> Vec<&'static str> {
+    match check {
+        GatedCheck::ComplexityDelta
+        | GatedCheck::ContractDrift
+        | GatedCheck::CloneDelta
+        | GatedCheck::LinterDelta => vec![fixes.change],
+        GatedCheck::CommentDelta => comment_fix(rows, fixes.comment),
+    }
+}
+
+// The rule lines of each group whose rule a finding broke, then the instruction.
+fn comment_fix(rows: &[&PairFinding], instruction: &'static str) -> Vec<&'static str> {
+    let broken: Vec<&str> = (rows.iter())
+        .filter_map(|row| match &row.detail {
+            Some(Detail::Comment(key)) => Some(key.rule.as_str()),
+            _ => None,
+        })
+        .collect();
+    let groups = COMMENT_RULE_LINES.iter();
+    let fired = groups.filter(|(rules, _)| rules.iter().any(|rule| broken.contains(rule)));
+    let mut lines: Vec<&'static str> = fired.flat_map(|(_, lines)| lines.iter().copied()).collect();
+    lines.push(instruction);
+    lines
 }
 
 fn mode_line(modes: Modes) -> String {

@@ -831,6 +831,13 @@
       },
       "one": "`read_text` at crates/io/src/read.rs:42 calls and reads 1 of the same name as `load_text`: `read_bounded`. Read `read_text` before you keep a second copy.",
       "many": "`read_text` at crates/io/src/read.rs:42 calls and reads 2 of the same names as `load_text`: `read_bounded`. Read `read_text` before you keep a second copy."
+    },
+    "erosion_scan_unchecked": {
+      "arguments": {
+        "max": 300
+      },
+      "one": "The scan did not check 1 changed file: it compares at most 300 changed files in each repository.",
+      "many": "The scan did not check 2 changed files: it compares at most 300 changed files in each repository."
     }
   }
 }

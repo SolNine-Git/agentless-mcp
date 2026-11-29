@@ -4,7 +4,7 @@
 use super::{envelope, messages};
 use crate::template::Piece;
 
-pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 418] = [
+pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 459] = [
     (
         "envelope",
         "ceiling_truncation",
@@ -367,6 +367,102 @@ pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 418] = [
     ),
     (
         "messages",
+        "comment_banner",
+        &[],
+        &[Piece::Text(messages::COMMENT_BANNER)],
+    ),
+    (
+        "messages",
+        "comment_doc_section",
+        &["name"],
+        messages::COMMENT_DOC_SECTION.pieces(),
+    ),
+    (
+        "messages",
+        "comment_docstring_section",
+        &["name"],
+        messages::COMMENT_DOCSTRING_SECTION.pieces(),
+    ),
+    (
+        "messages",
+        "comment_evidence",
+        &["rule"],
+        messages::COMMENT_EVIDENCE.pieces(),
+    ),
+    (
+        "messages",
+        "comment_gate_fix",
+        &[],
+        &[Piece::Text(messages::COMMENT_GATE_FIX)],
+    ),
+    (
+        "messages",
+        "comment_gate_rule_banners",
+        &[],
+        &[Piece::Text(messages::COMMENT_GATE_RULE_BANNERS)],
+    ),
+    (
+        "messages",
+        "comment_gate_rule_docstrings",
+        &[],
+        &[Piece::Text(messages::COMMENT_GATE_RULE_DOCSTRINGS)],
+    ),
+    (
+        "messages",
+        "comment_gate_rule_sections",
+        &[],
+        &[Piece::Text(messages::COMMENT_GATE_RULE_SECTIONS)],
+    ),
+    (
+        "messages",
+        "comment_gate_rule_suppressions",
+        &[],
+        &[Piece::Text(messages::COMMENT_GATE_RULE_SUPPRESSIONS)],
+    ),
+    (
+        "messages",
+        "comment_jsdoc_tags",
+        &["listed"],
+        messages::COMMENT_JSDOC_TAGS.pieces(),
+    ),
+    (
+        "messages",
+        "comment_no_rules",
+        &["path", "kind", "language", "reason"],
+        messages::COMMENT_NO_RULES.pieces(),
+    ),
+    (
+        "messages",
+        "comment_private_docstring",
+        &["name"],
+        messages::COMMENT_PRIVATE_DOCSTRING.pieces(),
+    ),
+    (
+        "messages",
+        "comment_private_item_doc",
+        &["name"],
+        messages::COMMENT_PRIVATE_ITEM_DOC.pieces(),
+    ),
+    (
+        "messages",
+        "comment_run",
+        &["count"],
+        messages::COMMENT_RUN.pieces(),
+    ),
+    (
+        "messages",
+        "comment_suppression",
+        &["text"],
+        messages::COMMENT_SUPPRESSION.pieces(),
+    ),
+    (
+        "messages",
+        "comment_trait_impl_doc",
+        &["name"],
+        messages::COMMENT_TRAIT_IMPL_DOC.pieces(),
+    ),
+    (
+        "messages",
         "communities_header",
         &["count", "total", "modularity", "resolution"],
         messages::COMMUNITIES_HEADER.pieces(),
@@ -678,6 +774,54 @@ pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 418] = [
         "diagram_titles",
         &["count"],
         messages::DIAGRAM_TITLES.pieces(),
+    ),
+    (
+        "messages",
+        "erosion_gate_fix",
+        &[],
+        &[Piece::Text(messages::EROSION_GATE_FIX)],
+    ),
+    (
+        "messages",
+        "erosion_scan_comment_fix",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_COMMENT_FIX)],
+    ),
+    (
+        "messages",
+        "erosion_scan_fix",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_FIX)],
+    ),
+    (
+        "messages",
+        "erosion_scan_stop_closing",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_STOP_CLOSING)],
+    ),
+    (
+        "messages",
+        "erosion_scan_stop_header",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_STOP_HEADER)],
+    ),
+    (
+        "messages",
+        "erosion_scan_unchecked",
+        &["count", "max"],
+        messages::EROSION_SCAN_UNCHECKED.pieces(),
+    ),
+    (
+        "messages",
+        "erosion_scan_write_closing",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_WRITE_CLOSING)],
+    ),
+    (
+        "messages",
+        "erosion_scan_write_header",
+        &[],
+        &[Piece::Text(messages::EROSION_SCAN_WRITE_HEADER)],
     ),
     (
         "messages",
@@ -1263,6 +1407,18 @@ pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 418] = [
     ),
     (
         "messages",
+        "lint_revision_files_limit",
+        &["max", "skipped"],
+        messages::LINT_REVISION_FILES_LIMIT.pieces(),
+    ),
+    (
+        "messages",
+        "lint_revision_files_limit_evidence",
+        &["max", "skipped"],
+        messages::LINT_REVISION_FILES_LIMIT_EVIDENCE.pieces(),
+    ),
+    (
+        "messages",
         "lint_revision_listing_capped",
         &["command", "bytes"],
         messages::LINT_REVISION_LISTING_CAPPED.pieces(),
@@ -1278,6 +1434,18 @@ pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 418] = [
         "lint_revision_output_malformed",
         &["detail"],
         messages::LINT_REVISION_OUTPUT_MALFORMED.pieces(),
+    ),
+    (
+        "messages",
+        "lint_revision_over_bytes",
+        &["path", "bytes"],
+        messages::LINT_REVISION_OVER_BYTES.pieces(),
+    ),
+    (
+        "messages",
+        "lint_revision_over_bytes_evidence",
+        &["bytes"],
+        messages::LINT_REVISION_OVER_BYTES_EVIDENCE.pieces(),
     ),
     (
         "messages",
@@ -1356,6 +1524,84 @@ pub(crate) static CATALOG: [(&str, &str, &[&str], &[Piece]); 418] = [
         "lint_unknown_severity",
         &["name", "severities"],
         messages::LINT_UNKNOWN_SEVERITY.pieces(),
+    ),
+    (
+        "messages",
+        "linter_budget_spent",
+        &[],
+        &[Piece::Text(messages::LINTER_BUDGET_SPENT)],
+    ),
+    (
+        "messages",
+        "linter_evidence",
+        &["rule"],
+        messages::LINTER_EVIDENCE.pieces(),
+    ),
+    (
+        "messages",
+        "linter_exited",
+        &["status", "detail"],
+        messages::LINTER_EXITED.pieces(),
+    ),
+    (
+        "messages",
+        "linter_exited_silent",
+        &["status"],
+        messages::LINTER_EXITED_SILENT.pieces(),
+    ),
+    (
+        "messages",
+        "linter_failed",
+        &["path", "name", "reason"],
+        messages::LINTER_FAILED.pieces(),
+    ),
+    (
+        "messages",
+        "linter_finding",
+        &["rule", "name", "text"],
+        messages::LINTER_FINDING.pieces(),
+    ),
+    (
+        "messages",
+        "linter_finding_fix",
+        &["rule", "name", "detail", "text"],
+        messages::LINTER_FINDING_FIX.pieces(),
+    ),
+    (
+        "messages",
+        "linter_no_binary",
+        &["file", "path", "name"],
+        messages::LINTER_NO_BINARY.pieces(),
+    ),
+    (
+        "messages",
+        "linter_no_config",
+        &["file", "path", "name", "listed", "text"],
+        messages::LINTER_NO_CONFIG.pieces(),
+    ),
+    (
+        "messages",
+        "linter_not_run",
+        &["reason"],
+        messages::LINTER_NOT_RUN.pieces(),
+    ),
+    (
+        "messages",
+        "linter_output_capped",
+        &["cap"],
+        messages::LINTER_OUTPUT_CAPPED.pieces(),
+    ),
+    (
+        "messages",
+        "linter_timed_out",
+        &["text"],
+        messages::LINTER_TIMED_OUT.pieces(),
+    ),
+    (
+        "messages",
+        "linter_unparsed",
+        &["error"],
+        messages::LINTER_UNPARSED.pieces(),
     ),
     (
         "messages",

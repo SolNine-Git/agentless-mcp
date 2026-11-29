@@ -6,7 +6,8 @@ use app::{
     LintCandidate, LintCheckRow, LintReport, Observed, PairFinding, Roots, Setting, Severity,
 };
 use checks::{
-    CloneCopy, CloneSite, CloneState, DriftKey, HitState, Match, UnitChange, UnitDelta, UnitState,
+    CloneCopy, CloneSite, CloneState, CommentState, DriftKey, HitState, LinterState, Match,
+    UnitChange, UnitDelta, UnitState,
 };
 use io::ProjectConfig;
 use json::JsonValue;
@@ -136,6 +137,7 @@ fn candidate(row: &Value) -> LintCandidate {
         id: text(row, "id"),
         findings: list(row, "findings", pair_finding),
         observed: row.get("observed").map(observed),
+        skipped_files: 0,
     }
 }
 
@@ -244,6 +246,8 @@ fn observed(row: &Value) -> Observed {
         units_changed: present(row, "units_changed", unit_change),
         contract_keys: present(row, "contract_keys", hit_state),
         clone_instances: present(row, "clone_instances", clone_state),
+        comment_keys: present(row, "comment_keys", comment_state),
+        linter_keys: present(row, "linter_keys", linter_state),
     }
 }
 
@@ -285,6 +289,22 @@ fn clone_state(row: &Value) -> CloneState {
         key: key(row),
         line: number(row, "line"),
         end_line: number(row, "end_line"),
+    }
+}
+
+fn comment_state(row: &Value) -> CommentState {
+    CommentState {
+        path: text(row, "path"),
+        rule: text(row, "rule"),
+        key: text(row, "key"),
+    }
+}
+
+fn linter_state(row: &Value) -> LinterState {
+    LinterState {
+        path: text(row, "path"),
+        code: text(row, "code"),
+        key: text(row, "key"),
     }
 }
 

@@ -339,6 +339,94 @@ pub const CLONE_TOKENIZER_REJECTS: Template<(Text, Text)> = Template::new(&[
     ),
 ]);
 
+/// A text that takes no values.
+pub const COMMENT_BANNER: &str = "banner comment";
+
+/// A template that takes `name`.
+pub const COMMENT_DOC_SECTION: Template<Text> = Template::new(&[
+    Piece::Text("# Arguments/# Returns section in doc comment of "),
+    Piece::Value(0),
+]);
+
+/// A template that takes `name`.
+pub const COMMENT_DOCSTRING_SECTION: Template<Text> = Template::new(&[
+    Piece::Text("Args/Returns/Raises section in docstring of "),
+    Piece::Value(0),
+]);
+
+/// A template that takes `rule`.
+pub const COMMENT_EVIDENCE: Template<Text> =
+    Template::new(&[Piece::Text("rule "), Piece::Value(0)]);
+
+/// A text that takes no values.
+pub const COMMENT_GATE_FIX: &str = "Delete the flagged text, then retry the edit. Do not reword \
+        it.";
+
+/// A text that takes no values.
+pub const COMMENT_GATE_RULE_BANNERS: &str = "- No banner comments. Why-comments run 1-2 lines.";
+
+/// A text that takes no values.
+pub const COMMENT_GATE_RULE_DOCSTRINGS: &str = "- Docstrings on public API only; none on _private \
+        or dunder functions, Rust items without pub, or trait impls.";
+
+/// A text that takes no values.
+pub const COMMENT_GATE_RULE_SECTIONS: &str = "- No Args/Returns/Raises sections, JSDoc \
+        @param/@returns tags or Rust # Arguments/# Returns sections; \
+        the typed signature carries them.";
+
+/// A text that takes no values.
+pub const COMMENT_GATE_RULE_SUPPRESSIONS: &str = "- Never silence a linter, formatter or type \
+        checker; fix the code it flags.";
+
+/// A template that takes `listed`.
+pub const COMMENT_JSDOC_TAGS: Template<Text> = Template::new(&[
+    Piece::Text("JSDoc "),
+    Piece::Value(0),
+    Piece::Text(" tags; the typed signature carries them"),
+]);
+
+/// A template that takes (`path`, `kind`, `language`, `reason`).
+pub const COMMENT_NO_RULES: Template<(Text, Text, Text, Text)> = Template::new(&[
+    Piece::Text("not checked: comment_delta has no "),
+    Piece::Value(1),
+    Piece::Text(" rules for "),
+    Piece::Value(2),
+    Piece::Text(" ("),
+    Piece::Value(3),
+    Piece::Text("), so it did not check "),
+    Piece::Value(0),
+    Piece::Text(" for them."),
+]);
+
+/// A template that takes `name`.
+pub const COMMENT_PRIVATE_DOCSTRING: Template<Text> = Template::new(&[
+    Piece::Text("docstring on non-public function "),
+    Piece::Value(0),
+]);
+
+/// A template that takes `name`.
+pub const COMMENT_PRIVATE_ITEM_DOC: Template<Text> = Template::new(&[
+    Piece::Text("doc comment on non-public item "),
+    Piece::Value(0),
+]);
+
+/// A template that takes `count`.
+pub const COMMENT_RUN: Template<Count> = Template::new(&[
+    Piece::Value(0),
+    Piece::Text("-line comment; why-comments run 1-2 lines"),
+]);
+
+/// A template that takes `text`.
+pub const COMMENT_SUPPRESSION: Template<Text> =
+    Template::new(&[Piece::Text("lint suppression: "), Piece::Value(0)]);
+
+/// A template that takes `name`.
+pub const COMMENT_TRAIT_IMPL_DOC: Template<Text> = Template::new(&[
+    Piece::Text("doc comment on trait-impl item "),
+    Piece::Value(0),
+    Piece::Text("; overrides carry no docs"),
+]);
+
 /// A template that takes (`count`, `total`, `modularity`, `resolution`).
 pub const COMMUNITIES_HEADER: Template<(Count, Count, Text, Text)> = Template::new(&[
     Piece::Value(0),
@@ -873,6 +961,42 @@ pub const DIAGRAM_TITLES: Template<Count> = Template::new(&[
     Piece::Choice(0, "module", "modules"),
     Piece::Text(" the rank bound left out of this diagram"),
 ]);
+
+/// A text that takes no values.
+pub const EROSION_GATE_FIX: &str = "Change the code as each blocking finding says, then retry the \
+        edit.";
+
+/// A text that takes no values.
+pub const EROSION_SCAN_COMMENT_FIX: &str = "Edit each flagged file to delete the flagged text. Do \
+        not reword it.";
+
+/// A text that takes no values.
+pub const EROSION_SCAN_FIX: &str = "Edit each flagged file to change the code as each finding \
+        says.";
+
+/// A text that takes no values.
+pub const EROSION_SCAN_STOP_CLOSING: &str = "Fix these before you end the turn.";
+
+/// A text that takes no values.
+pub const EROSION_SCAN_STOP_HEADER: &str = "Erosion gate findings before this stop:";
+
+/// A template that takes (`count`, `max`).
+pub const EROSION_SCAN_UNCHECKED: Template<(Count, Count)> = Template::new(&[
+    Piece::Text("The scan did not check "),
+    Piece::Value(0),
+    Piece::Text(" changed "),
+    Piece::Choice(0, "file", "files"),
+    Piece::Text(": it compares at most "),
+    Piece::Value(1),
+    Piece::Text(" changed files in each repository."),
+]);
+
+/// A text that takes no values.
+pub const EROSION_SCAN_WRITE_CLOSING: &str = "This write skipped the Write/Edit gate. Fix these \
+        now.";
+
+/// A text that takes no values.
+pub const EROSION_SCAN_WRITE_HEADER: &str = "Erosion gate findings after this shell write:";
 
 /// A template that takes (`shortened`, `total`, `budget`).
 pub const EXPAND_BATCH_SHORTENED: Template<(Count, Count, Count)> = Template::new(&[
@@ -1734,10 +1858,10 @@ pub const HOOK_UNINSTALL_REPORT: Template<(Text, Count, Count)> = Template::new(
 
 /// A text that takes no values.
 pub const HOOK_USAGE: &str = "hook takes one hook name: read-card, ledger-mark, brief-record, \
-        subagent-map, prompt-map, erosion or ledger-reset. hook \
-        install, hook status and hook uninstall manage the hook entries \
-        of a settings file. gate-check and gate-mark are retired: each \
-        still exits 0 with no output.";
+        subagent-map, prompt-map, erosion, ledger-reset or \
+        erosion-scan. hook install, hook status and hook uninstall \
+        manage the hook entries of a settings file. gate-check and \
+        gate-mark are retired: each still exits 0 with no output.";
 
 /// A template that takes (`count`, `total`, `listed`).
 pub const HOOKS_MISSING: Template<(Count, Count, Text)> = Template::new(&[
@@ -1860,6 +1984,22 @@ pub const LINT_REVISION_BINARY_EVIDENCE: Template<Count> = Template::new(&[
     Piece::Text(" bytes"),
 ]);
 
+/// A template that takes (`max`, `skipped`).
+pub const LINT_REVISION_FILES_LIMIT: Template<(Count, Count)> = Template::new(&[
+    Piece::Text("not checked: the run compares at most "),
+    Piece::Value(0),
+    Piece::Text(" changed files, so no pair check compared "),
+    Piece::Value(1),
+    Piece::Text(" of them."),
+]);
+
+/// A template that takes (`max`, `skipped`).
+pub const LINT_REVISION_FILES_LIMIT_EVIDENCE: Template<(Count, Count)> = Template::new(&[
+    Piece::Value(1),
+    Piece::Text(" past the first "),
+    Piece::Value(0),
+]);
+
 /// A template that takes (`command`, `bytes`).
 pub const LINT_REVISION_LISTING_CAPPED: Template<(Text, Count)> = Template::new(&[
     Piece::Text("not checked: git "),
@@ -1887,6 +2027,19 @@ pub const LINT_REVISION_OUTPUT_MALFORMED: Template<Text> = Template::new(&[
     Piece::Value(0),
     Piece::Text("."),
 ]);
+
+/// A template that takes (`path`, `bytes`).
+pub const LINT_REVISION_OVER_BYTES: Template<(Text, Count)> = Template::new(&[
+    Piece::Text("not checked: "),
+    Piece::Value(0),
+    Piece::Text(" is over "),
+    Piece::Value(1),
+    Piece::Text(" bytes, so no pair check compared this file."),
+]);
+
+/// A template that takes `bytes`.
+pub const LINT_REVISION_OVER_BYTES_EVIDENCE: Template<Count> =
+    Template::new(&[Piece::Text("over "), Piece::Value(0), Piece::Text(" bytes")]);
 
 /// A template that takes (`path`, `status`).
 pub const LINT_REVISION_STATUS: Template<(Text, Text)> = Template::new(&[
@@ -1994,6 +2147,113 @@ pub const LINT_UNKNOWN_SEVERITY: Template<(Text, Text)> = Template::new(&[
     Piece::Text("'. The severities are: "),
     Piece::Value(1),
     Piece::Text("."),
+]);
+
+/// A text that takes no values.
+pub const LINTER_BUDGET_SPENT: &str = "the call had no time left to run it";
+
+/// A template that takes `rule`.
+pub const LINTER_EVIDENCE: Template<Text> = Template::new(&[Piece::Text("code "), Piece::Value(0)]);
+
+/// A template that takes (`status`, `detail`).
+pub const LINTER_EXITED: Template<(Text, Text)> = Template::new(&[
+    Piece::Text("it ended with "),
+    Piece::Value(0),
+    Piece::Text("; stderr: "),
+    Piece::Value(1),
+]);
+
+/// A template that takes `status`.
+pub const LINTER_EXITED_SILENT: Template<Text> = Template::new(&[
+    Piece::Text("it ended with "),
+    Piece::Value(0),
+    Piece::Text(" and wrote nothing to stderr"),
+]);
+
+/// A template that takes (`path`, `name`, `reason`).
+pub const LINTER_FAILED: Template<(Text, Text, Text)> = Template::new(&[
+    Piece::Text("not checked: linter_delta could not lint "),
+    Piece::Value(0),
+    Piece::Text(" with "),
+    Piece::Value(1),
+    Piece::Text(": "),
+    Piece::Value(2),
+    Piece::Text("."),
+]);
+
+/// A template that takes (`rule`, `name`, `text`).
+pub const LINTER_FINDING: Template<(Text, Text, Text)> = Template::new(&[
+    Piece::Value(1),
+    Piece::Text(" "),
+    Piece::Value(0),
+    Piece::Text(": "),
+    Piece::Value(2),
+]);
+
+/// A template that takes (`rule`, `name`, `detail`, `text`).
+pub const LINTER_FINDING_FIX: Template<(Text, Text, Text, Text)> = Template::new(&[
+    Piece::Value(1),
+    Piece::Text(" "),
+    Piece::Value(0),
+    Piece::Text(": "),
+    Piece::Value(3),
+    Piece::Text(". Fix: "),
+    Piece::Value(2),
+]);
+
+/// A template that takes (`file`, `path`, `name`).
+pub const LINTER_NO_BINARY: Template<(Text, Text, Text)> = Template::new(&[
+    Piece::Text("not checked: linter_delta found no "),
+    Piece::Value(2),
+    Piece::Text(" program that it trusts, so it did not lint "),
+    Piece::Value(1),
+    Piece::Text(". "),
+    Piece::Value(0),
+    Piece::Text(
+        " is missing, tracked by git, or outside the repository, and \
+        PATH has no ",
+    ),
+    Piece::Value(2),
+    Piece::Text("."),
+]);
+
+/// A template that takes (`file`, `path`, `name`, `listed`, `text`).
+pub const LINTER_NO_CONFIG: Template<(Text, Text, Text, Text, Text)> = Template::new(&[
+    Piece::Text("not checked: linter_delta found no "),
+    Piece::Value(2),
+    Piece::Text(" config from the folder of "),
+    Piece::Value(1),
+    Piece::Text(" up to the repository root ("),
+    Piece::Value(3),
+    Piece::Text(", or "),
+    Piece::Value(0),
+    Piece::Text(" with a ["),
+    Piece::Value(4),
+    Piece::Text("] table), so it did not lint the file."),
+]);
+
+/// A template that takes `reason`.
+pub const LINTER_NOT_RUN: Template<Text> =
+    Template::new(&[Piece::Text("it did not run to the end: "), Piece::Value(0)]);
+
+/// A template that takes `cap`.
+pub const LINTER_OUTPUT_CAPPED: Template<Count> = Template::new(&[
+    Piece::Text("its output passed "),
+    Piece::Value(0),
+    Piece::Text(" bytes"),
+]);
+
+/// A template that takes `text`.
+pub const LINTER_TIMED_OUT: Template<Text> = Template::new(&[
+    Piece::Text("it ran past its timeout of "),
+    Piece::Value(0),
+    Piece::Text(" s"),
+]);
+
+/// A template that takes `error`.
+pub const LINTER_UNPARSED: Template<Text> = Template::new(&[
+    Piece::Text("its output is not the JSON list of findings it prints: "),
+    Piece::Value(0),
 ]);
 
 /// A template that takes (`name`, `listed`).

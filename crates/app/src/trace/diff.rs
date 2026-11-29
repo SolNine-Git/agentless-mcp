@@ -8,7 +8,7 @@ use std::path::Path;
 
 use checks::{Match, Matchable, Pairing, pair_units};
 use facts::{Symbol, is_data_language};
-use git::{Change, GitOutcome, Side};
+use git::{Change, GitOutcome, Side, Submodules};
 use kernel::Key;
 use prompts::messages::{
     HISTORY_GIT_FAILED, TRACE_DIFF_NO_BASE, TRACE_DIFF_NO_REV, TRACE_DIFF_REV, TRACE_DIFF_UNREAD,
@@ -100,7 +100,7 @@ pub(super) fn diff_card(
         Ok(found) => found,
         Err(error) => return Noted::new(Err(error)),
     };
-    let listed = match changes(&services.git, root, &base) {
+    let listed = match changes(&services.git, root, &base, Submodules::WithWorkTrees) {
         Ok(Ok(listed)) => listed,
         Ok(Err(gap)) => return Noted::new(Err(refused(gap.finding.message))),
         Err(error) => return Noted::new(Err(error)),
