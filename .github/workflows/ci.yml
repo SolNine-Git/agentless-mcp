@@ -14,14 +14,45 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
+  # The gate self-test runs on every push to main, and on any other run whose change touches a path
+  # outside the ones below, which no gate and no self-test row reads. A failed or missing merge base runs it.
+  parts:
+    name: parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: parts
+        env:
+          REF: ${{ github.ref }}
+          UNREAD: '^(docs/|tests/characterization/|packaging/|crates/[^/]+/(src|tests|fixtures|data)/|crates/[^/]+/public-api\.txt$|.*\.md$|\.github/workflows/release\.yml$)'
+        run: |
+          parts='["checks","self-test"]'
+          if [ "$REF" != refs/heads/main ] && base=$(git merge-base origin/main HEAD) \
+            && changed=$(git diff --name-only "$base" HEAD) \
+            && { [ -z "$changed" ] || ! grep -qvE "$UNREAD" <<<"$changed"; }; then
+            parts='["checks"]'
+          fi
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+
+  # The gate self-test runs every gate again on the base and on each violation, so it is a part with a job
+  # and a timeout of its own. Branch protection requires the checks part by its name, "<os> / Rust".
   rust:
-    name: ${{ matrix.os }} / Rust
+    name: ${{ matrix.os }} / ${{ matrix.part == 'checks' && 'Rust' || 'gate self-test' }}
+    needs: parts
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        part: ${{ fromJSON(needs.parts.outputs.parts) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -38,6 +69,11 @@ jobs:
         with:
           cache-bin: "false"
           prefix-key: v1-rust
+          # The parts build in different target directories.
+          key: ${{ matrix.part }}
+          # A run restores only the entries of its own ref and of main, and every entry counts against the
+          # repository's 10 GB limit, so only main saves.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Before the first build: without --locked, cargo rewrites a stale Cargo.lock and builds a graph
       # that the commit does not hold. Every later cargo call resolves to this same lock.
@@ -71,7 +107,7 @@ jobs:
 
       # The file hooks, ruff and codespell, on one platform. The cargo hooks are steps of their own below.
       - name: Pre-commit
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.part == 'checks'
         env:
           SKIP: cargo-fmt,cargo-clippy,cargo-gates,cargo-deps
         run: uv run --frozen --only-group dev pre-commit run --all-files
@@ -97,36 +133,59 @@ jobs:
 
       # First, because the gates below read the policy files that this step judges.
       - name: Policy
+        if: matrix.part == 'checks'
         run: cargo xtask policy ${GATE_BASE:+--base "$GATE_BASE"}
 
       - name: Format and clippy
+        if: matrix.part == 'checks'
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings
 
+      # The workspace has no doc tests, and their build is a second build of the workspace.
       - name: Test
-        run: cargo insta test --check --workspace --test-runner nextest
+        if: matrix.part == 'checks'
+        run: cargo insta test --check --workspace --test-runner nextest --disable-nextest-doctest
 
       # --no-ignore: an ignore file or a hidden directory hides no manifest from machete. The roots hold
       # every package, and unlike --skip-target-dir they keep a package in a directory named target.
       - name: Dependencies
+        if: matrix.part == 'checks'
         run: |
           cargo deny check
           cargo machete --no-ignore crates xtask
 
       - name: Static gates
+        if: matrix.part == 'checks'
         run: cargo xtask static-gates
 
       # What the token rules cannot see: force-warned suppressions, the files rustc reads, the cfg names,
       # the build-time packages, and the ignored tests.
       - name: Ground truth
+        if: matrix.part == 'checks'
         run: cargo xtask ground-truth
 
       - name: Public API
+        if: matrix.part == 'checks'
         run: cargo xtask public-api
 
       - name: Erosion gate
+        if: matrix.part == 'checks'
         run: cargo xtask erosion --lint-bin "$GATE_BIN" --health-bin "$GATE_BIN" ${GATE_BASE:+--base "$GATE_BASE"}
 
       - name: Every gate fails on its violation
+        if: matrix.part == 'self-test'
         run: scripts/gate-selftest.sh "$GATE_BIN"
+
+  # Branch protection requires this job: a run without the self-test part has no self-test job to require.
+  verdict:
+    name: CI verdict
+    needs: rust
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every CI job passed
+        env:
+          RESULT: ${{ needs.rust.result }}
+        run: test "$RESULT" = success

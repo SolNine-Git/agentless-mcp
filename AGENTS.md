@@ -11,7 +11,7 @@ uv sync                                   # the dev group: pre-commit, ruff, cod
 cargo xtask policy
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo insta test --check --workspace --test-runner nextest
+cargo insta test --check --workspace --test-runner nextest --disable-nextest-doctest
 cargo deny check
 cargo machete --no-ignore crates xtask
 cargo xtask static-gates                  # layers, suppressions, lint-tables
@@ -28,7 +28,9 @@ Run them before you call a change done. `uv run pre-commit run --all-files
 the tests, ground-truth, public-api, erosion and policy. A change to `xtask/`, a manifest, a policy
 file, `.pre-commit-config.yaml` or `.github/workflows/ci.yml` also needs
 `scripts/gate-selftest.sh "$gate"`, which proves that every gate fails on its
-own violation. `cargo xtask` with no task lists every task.
+own violation. CI runs it on every push to main, and on any other run whose
+change touches a path outside the list that the `parts` job in
+`.github/workflows/ci.yml` names. `cargo xtask` with no task lists every task.
 
 Never silence a linter. Fix the code it points at. `crates/suppressions.toml`
 lists each approved suppression, and `cargo xtask static-gates` refuses any
@@ -100,9 +102,10 @@ writes a pre-release as `0.11.0-rc.1`, and maturin publishes it as
 `0.11.0rc1`. The pull request merges with a merge commit, and a lightweight
 tag `vX` goes on the merge.
 
-Every push runs `.github/workflows/release.yml`. It runs the release-profile
-checks, builds the 4 wheels and the sdist with maturin from `packaging/`, and
-checks the installed wheels. On a `v*` tag, its `publish` job then waits
+Every push runs `.github/workflows/release.yml`. It builds the 4 wheels and
+the sdist with maturin from `packaging/`, and checks the installed wheels. Its
+release-profile checks run on a pull request, on main and on a `v*` tag, not
+on a push to another branch. On a `v*` tag, its `publish` job then waits
 until a reviewer approves the deployment to the GitHub environment `pypi`.
 The job uploads by trusted publishing: PyPI accepts the workflow's OIDC
 token, and no API token is used. A release is the tag plus the PyPI upload.

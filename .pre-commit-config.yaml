@@ -131,7 +131,7 @@ repos:
       # Tests read the characterization fixtures and goldens.
       - id: cargo-test
         name: cargo tests and snapshots (pre-push)
-        entry: cargo insta test --check --workspace --test-runner nextest
+        entry: cargo insta test --check --workspace --test-runner nextest --disable-nextest-doctest
         language: system
         files: (?i:^(crates|xtask)/|^\.config/|^tests/characterization/|(^|/)(Cargo\.(toml|lock)|rust-toolchain(\.toml)?|\.?insta\.yaml)$|(^|/)\.cargo/)
         pass_filenames: false
