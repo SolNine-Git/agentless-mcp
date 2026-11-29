@@ -19,8 +19,9 @@ mkdir "$work"
 export CARGO_TARGET_DIR="$root/target/selftest"
 # Seconds for each gate command, so that a stalled fetch or build fails its row and does not hang the job.
 step_deadline=120
-# Seconds for a row that builds and runs the workspace test binaries: 1.5 x its slowest cold CI run.
-build_deadline=420
+# Seconds for a row that builds the workspace (clippy, tests, ground-truth, public-api): at least 1.5 x
+# the slowest cold CI run of each. The first ground-truth row builds every test binary.
+build_deadline=560
 timed_out=124
 failures=0
 bases=0
@@ -68,7 +69,9 @@ machete=(cargo machete --no-ignore crates xtask)
 # limit COMMAND...: the deadline in seconds of the row that runs COMMAND.
 limit() {
     case "$1 ${2-} ${3-}" in
-    "cargo insta test" | "cargo xtask ground-truth") echo "$build_deadline" ;;
+    "cargo clippy --workspace" | "cargo insta test" | "cargo xtask ground-truth" | "cargo xtask public-api")
+        echo "$build_deadline"
+        ;;
     *) echo "$step_deadline" ;;
     esac
 }
@@ -220,7 +223,8 @@ fi
 
 passes "cargo fmt" cargo fmt --all --check
 passes "cargo clippy" cargo clippy --workspace --all-targets -- -D warnings
-passes "tests and snapshots" cargo insta test --check --workspace --test-runner nextest
+# As row 13 runs it: CI's checks part runs every test.
+passes "tests and snapshots" cargo insta test --check -p kernel --test-runner nextest --disable-nextest-doctest
 passes "cargo deny" cargo deny check
 passes "cargo machete" "${machete[@]}"
 # The match ends at the roots, so a flag added after them in either file fails it.
@@ -668,7 +672,7 @@ printf '\n[dev-dependencies.insta]\nversion = "1.49"\n' >>crates/kernel/Cargo.to
 mkdir -p crates/kernel/tests
 printf '#[test]\nfn pending() {\n    insta::assert_snapshot!("value");\n}\n' >crates/kernel/tests/selftest.rs
 fails "13 cargo insta test --check" "snapshot assertion for 'pending' failed" \
-    cargo insta test --check -p kernel --test-runner nextest
+    cargo insta test --check -p kernel --test-runner nextest --disable-nextest-doctest
 
 # 14 is reserved for the golden files (P1).
 
@@ -1317,9 +1321,11 @@ fails "24d autotests = false" "crates/kernel/tests/t.rs: cargo builds no test ta
 # crates/dependencies.toml does not list, an ignored test that a macro builds, an
 # include_str! through a name with a line feed or through a symlink, and an include_str! in a
 # build script.
+door=crates/agentless/src/door.rs
+probe=crates/agentless/src/probe.rs
 violate
-printf '\nmod probe;\n' >>crates/kernel/src/lib.rs
-cat >crates/kernel/src/probe.rs <<'R'
+printf '\nmod probe;\n' >>"$door"
+cat >"$probe" <<'R'
 macro_rules! with {
     ($m:meta, $i:item) => {
         #[$m]
@@ -1329,34 +1335,23 @@ macro_rules! with {
 
 with!(expect(dead_code), fn never_used() {});
 R
-fails "25a a macro-built expect" "crates/kernel/src/probe.rs:8: clippy --force-warn reports dead_code" \
-    cargo xtask ground-truth
+fails "25a a macro-built expect" "$probe:8: clippy --force-warn reports dead_code" cargo xtask ground-truth
 violate
-printf '\npub mod probe;\n' >>crates/kernel/src/lib.rs
-printf 'pub const NOTES: &str = include_str!("../../../README.md");\n' >crates/kernel/src/probe.rs
+printf '\nmod probe;\n' >>"$door"
+printf 'pub const NOTES: &str = include_str!("../../../README.md");\n' >"$probe"
 fails "25b include_str! of a file outside the scan" \
-    "crates/kernel/src/lib.rs: rustc reads README.md, which is not a .rs file that the gates scan" \
-    cargo xtask ground-truth
+    "$door: rustc reads README.md, which is not a .rs file that the gates scan" cargo xtask ground-truth
 violate
-printf '\n#[cfg(hidden)]\npub fn probe() {}\n' >>crates/kernel/src/limit.rs
+printf '\n#[cfg(hidden)]\npub fn probe() {}\n' >>"$door"
 fails "25c a cfg that rustc does not know" "unexpected \`cfg\` condition name: \`hidden\`" cargo xtask ground-truth
-violate
-sed -i.bak '/^unexpected_cfgs = "forbid"$/d' Cargo.toml && rm Cargo.toml.bak
-fails "25d unexpected_cfgs below forbid" \
-    "Cargo.toml: [workspace.lints.rust] does not set unexpected_cfgs = \"forbid\"" cargo xtask ground-truth
-violate
-sed -i.bak 's/^unexpected_cfgs = "forbid"$/unexpected_cfgs = { level = "forbid", check-cfg = ["cfg(hidden)"] }/' \
-    Cargo.toml && rm Cargo.toml.bak
-printf '\n#[cfg(hidden)]\npub fn probe() {}\n' >>crates/kernel/src/limit.rs
-fails "25e a check-cfg list" "Cargo.toml: unexpected_cfgs has a check-cfg list" cargo xtask ground-truth
 violate
 sed -i.bak '/^    "anyhow",$/d' crates/dependencies.toml && rm crates/dependencies.toml.bak
 fails "25f an unlisted build-time package" \
     "anyhow is a third-party package with a proc-macro or build-script target in the resolved graph, and crates/dependencies.toml does not list it in \`build-time\`" \
     cargo xtask ground-truth
 violate
-printf '\nmod probe;\n' >>crates/kernel/src/lib.rs
-cat >crates/kernel/src/probe.rs <<'R'
+printf '\nmod probe;\n' >>"$door"
+cat >"$probe" <<'R'
 #[cfg(test)]
 mod tests {
     macro_rules! with {
@@ -1372,7 +1367,7 @@ R
 fails "25g an ignore attribute that a macro builds" "differ in number" cargo xtask ground-truth
 violate
 printf 'unreviewed data\n' >"docs/a${line_feed}Cargo.toml"
-cat >>crates/kernel/src/lib.rs <<'R'
+cat >>"$door" <<'R'
 
 /// Data read at compile time.
 pub const NOTES: &str = include_str!("../../../docs/a\nCargo.toml");
@@ -1382,19 +1377,28 @@ violate
 mkdir -p evil/a/b evil/crates/kernel/src
 printf 'unreviewed data\n' >evil/crates/kernel/src/limit.rs
 ln -s ../evil/a/b docs/link
-cat >>crates/kernel/src/lib.rs <<'R'
+cat >>"$door" <<'R'
 
 /// Data read at compile time.
 pub const NOTES: &str = include_str!("../../../docs/link/../../crates/kernel/src/limit.rs");
 R
 fails "25i include_str! through a symlink outside crates" \
-    "crates/kernel/src/lib.rs: rustc reads evil/crates/kernel/src/limit.rs" cargo xtask ground-truth
+    "$door: rustc reads evil/crates/kernel/src/limit.rs" cargo xtask ground-truth
 violate
 printf 'notes\n' >docs/build-notes.md
 printf 'fn main() {\n    let notes = include_str!("../../docs/build-notes.md");\n    assert!(!notes.is_empty());\n}\n' \
-    >crates/kernel/build.rs
-fails "25j include_str! in a build script" "crates/kernel/build.rs: rustc reads docs/build-notes.md" \
+    >crates/agentless/build.rs
+fails "25j include_str! in a build script" "crates/agentless/build.rs: rustc reads docs/build-notes.md" \
     cargo xtask ground-truth
+violate
+sed -i.bak '/^unexpected_cfgs = "forbid"$/d' Cargo.toml && rm Cargo.toml.bak
+fails "25d unexpected_cfgs below forbid" \
+    "Cargo.toml: [workspace.lints.rust] does not set unexpected_cfgs = \"forbid\"" cargo xtask ground-truth
+violate
+sed -i.bak 's/^unexpected_cfgs = "forbid"$/unexpected_cfgs = { level = "forbid", check-cfg = ["cfg(hidden)"] }/' \
+    Cargo.toml && rm Cargo.toml.bak
+printf '\n#[cfg(hidden)]\npub fn probe() {}\n' >>"$door"
+fails "25e a check-cfg list" "Cargo.toml: unexpected_cfgs has a check-cfg list" cargo xtask ground-truth
 
 if ((failures > 0)); then
     echo "$failures of $((bases + checks)) checks failed"

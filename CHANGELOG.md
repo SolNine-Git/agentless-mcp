@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **CI does less work per push, and the macOS job no longer runs out of
+  time.** Main's macOS CI job failed on 2026-11-27 and 2026-11-29: the gate
+  self-test ran past its row deadlines, and on 2026-11-29 the job also ran
+  past its 60-minute timeout. One warm push (15fc679) used 128.8 minutes of
+  job time, and its slowest job took 35.9 minutes, of which the self-test
+  took 27.3.
+  The self-test now runs in a CI job of its own (`<os> / gate self-test`),
+  on every push to main and on a change to a path that a gate or a
+  self-test row can read. Its 10 ground-truth rows planted their violations
+  in `kernel`, so each rebuilt the workspace (840 of 1,637 s on Linux): 8
+  now plant in the agentless-mcp-server bin, which no other target depends
+  on, and the 2 root-manifest rows run last. Its base test row ran every
+  test, as the checks job does: it now runs the tests of `kernel`, the one
+  package that its violation row tests. Locally, the self-test went from
+  2,798 s to 1,747 s, and 6 of the 10 ground-truth rows from full rebuilds
+  to 1 to 10 s each.
+  `cargo insta test --test-runner nextest` built the workspace a second time
+  for doc tests (37 to 69 s per call), and the workspace has none (19
+  crates, 0 tests): each call passes `--disable-nextest-doctest`.
+  rust-cache saves only from a job that passes, and a run restores only the
+  entries of its own ref and of main, so with main's macOS job failing, the
+  pull request, tag and main runs compiled 323 to 356 crates, against 165
+  with a cache. Only main saves now, which also keeps the repository under
+  the 10 GB cache limit (10,706 MB on 2026-11-29).
+  The Release workflow ran the release-profile clippy and tests on 4 targets
+  on every push (48 minutes of job time, 27 on the Intel Mac). They now run
+  on a pull request, on main and on a `v*` tag.
+  In the self-test, clippy and public-api build the workspace, so they join
+  the build deadline, which rises from 420 s to 560 s because the first
+  ground-truth row now builds every test binary: at least 1.5 x the slowest
+  cold macOS run of each (120 s, 213 s and about 370 s, CI run 46226985160).
+
 ## 0.11.0rc3 -- 2026-11-28
 
 ### Added
