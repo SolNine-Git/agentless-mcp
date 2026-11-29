@@ -12,7 +12,9 @@
   took 27.3.
   The self-test now runs in a CI job of its own (`<os> / gate self-test`),
   on every push to main and on a change to a path that a gate or a
-  self-test row can read. Its 10 ground-truth rows planted their violations
+  self-test row can read. A `CI verdict` job, which branch protection
+  requires, fails when any CI job fails, so a failed self-test still blocks
+  a merge. Its 10 ground-truth rows planted their violations
   in `kernel`, so each rebuilt the workspace (840 of 1,637 s on Linux): 8
   now plant in the agentless-mcp-server bin, which no other target depends
   on, and the 2 root-manifest rows run last. Its base test row ran every

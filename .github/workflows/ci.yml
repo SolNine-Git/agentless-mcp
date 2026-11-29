@@ -176,3 +176,16 @@ jobs:
       - name: Every gate fails on its violation
         if: matrix.part == 'self-test'
         run: scripts/gate-selftest.sh "$GATE_BIN"
+
+  # Branch protection requires this job: a run without the self-test part has no self-test job to require.
+  verdict:
+    name: CI verdict
+    needs: rust
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every CI job passed
+        env:
+          RESULT: ${{ needs.rust.result }}
+        run: test "$RESULT" = success
