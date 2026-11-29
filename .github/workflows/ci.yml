@@ -47,7 +47,7 @@ jobs:
     name: ${{ matrix.os }} / ${{ matrix.part == 'checks' && 'Rust' || 'gate self-test' }}
     needs: parts
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.part == 'checks' && 60 || 85 }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

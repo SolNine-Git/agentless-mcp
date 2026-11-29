@@ -19,7 +19,10 @@
   test, as the checks job does: it now runs the tests of `kernel`, the one
   package that its violation row tests. Locally, the self-test went from
   2,798 s to 1,747 s, and 6 of the 10 ground-truth rows from full rebuilds
-  to 1 to 10 s each.
+  to 1 to 10 s each. In the first CI runs of this change, with no cache, the
+  Linux checks job took 8.0 to 8.4 minutes and the Linux self-test 14.6 to
+  17.1, and on macOS 14.4 to 16.6 and 19.6 to 30.7. The self-test step on
+  Linux went from 1,637 s to 790 to 930 s.
   `cargo insta test --test-runner nextest` built the workspace a second time
   for doc tests (37 to 69 s per call), and the workspace has none (19
   crates, 0 tests): each call passes `--disable-nextest-doctest`.
