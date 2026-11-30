@@ -32,12 +32,20 @@ impl Tree {
     ///
     /// Returns the error of the create or of the resolution of its path.
     pub fn new() -> io::Result<Self> {
-        let count = TREES.fetch_add(1, Ordering::Relaxed);
-        let name = format!("io-test-{}-{count}", std::process::id());
-        let created = std::env::temp_dir().join(name);
-        fs::create_dir(&created)?;
-        let root = fs::canonicalize(&created)?;
-        Ok(Self { root })
+        // A killed run leaves its trees, and a later process can get its id: take the next name.
+        loop {
+            let count = TREES.fetch_add(1, Ordering::Relaxed);
+            let name = format!("io-test-{}-{count}", std::process::id());
+            let created = std::env::temp_dir().join(name);
+            match fs::create_dir(&created) {
+                Ok(()) => {
+                    let root = fs::canonicalize(&created)?;
+                    return Ok(Self { root });
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     /// Returns the resolved path of the directory.
@@ -370,6 +378,17 @@ mod tests {
         assert_eq!(mode & 0o777, 0o600);
         drop(tree);
         assert!(!root.exists(), "the drop removes the tree");
+    }
+
+    #[test]
+    fn a_tree_passes_over_a_stale_directory_that_holds_its_next_name() {
+        let next = TREES.load(Ordering::Relaxed);
+        let stale = std::env::temp_dir().join(format!("io-test-{}-{next}", std::process::id()));
+        fs::create_dir(&stale).expect("the stale directory is created");
+        let tree = Tree::new();
+        fs::remove_dir(&stale).expect("the stale directory is removed");
+        let tree = tree.expect("a tree takes the next free name");
+        assert_ne!(tree.path(), stale.as_path());
     }
 
     const IDENTITY: Identity = Identity {

@@ -25,6 +25,11 @@
 - **erosion-scan reads back a marked root whose path is not UTF-8.** A
   marker holds the root path's bytes, which the Stop scan read as UTF-8 and
   dropped otherwise.
+- **Two tests no longer fail under load or after a killed run.**
+  `io::testing::Tree::new` takes the next name when a directory of an
+  earlier run holds its name (the temporary folder held 89 stale ones), and
+  the two-permit case of the MCP gate test waits the read limit, not 200 ms,
+  for the call that must start.
 - **CI does less work per push, and the macOS job no longer runs out of
   time.** Main's macOS CI job failed on 2026-11-27 and 2026-11-29: the gate
   self-test ran past its row deadlines, and on 2026-11-29 the job also ran
