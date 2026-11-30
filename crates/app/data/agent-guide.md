@@ -2054,7 +2054,9 @@ file does not count. Its report starts with "Erosion gate findings after this
 shell write:" or "Erosion gate findings before this stop:" and asks for an edit
 of each flagged file, which it names by its absolute path. When more than 300
 files changed, the report says how many
-the scan did not check. The scan skips a repository whose own git config sets a
+the scan did not check. A shell-write report names a finding again only after a
+write changes its file, and a stop report names every finding still on disk.
+The scan skips a repository whose own git config sets a
 `filter.*`, `diff.*.textconv` or `diff.*.command` key, because git diff can run
 that program. A skipped repository or an unchecked file logs the run as
 `degraded` in `AGENTLESS_EROSION_SCAN_LOG`. `AGENTLESS_EROSION_SCAN_IGNORE`

@@ -1,4 +1,6 @@
+use std::ffi::OsString;
 use std::fs;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use super::{CAP, Markers};
@@ -46,22 +48,33 @@ fn the_marker_names_are_digests_and_hold_the_root_path() {
 }
 
 #[test]
-fn a_finding_is_a_first_report_once_for_its_path_and_key() {
+fn a_root_whose_path_is_not_utf8_is_listed() {
+    let sandbox = Sandbox::new();
+    let held = markers(&sandbox, "one");
+    let root = PathBuf::from(OsString::from_vec(b"/work/root\xff".to_vec()));
+
+    assert!(held.mark(&root));
+    assert_eq!(held.marked(), vec![root]);
+}
+
+#[test]
+fn a_finding_is_a_first_report_once_for_its_path_key_and_file_text() {
     let sandbox = Sandbox::new();
     let held = markers(&sandbox, "one");
 
-    assert!(held.first_report("/r/a.py", "run\0x"));
-    assert!(!held.first_report("/r/a.py", "run\0x"));
-    assert!(held.first_report("/r/a.py", "run\0y"));
-    assert!(held.first_report("/r/b.py", "run\0x"));
-    assert!(markers(&sandbox, "two").first_report("/r/a.py", "run\0x"));
+    assert!(held.first_report("/r/a.py", "run\0x", "t1"));
+    assert!(!held.first_report("/r/a.py", "run\0x", "t1"));
+    assert!(held.first_report("/r/a.py", "run\0x", "t2"));
+    assert!(held.first_report("/r/a.py", "run\0y", "t1"));
+    assert!(held.first_report("/r/b.py", "run\0x", "t1"));
+    assert!(markers(&sandbox, "two").first_report("/r/a.py", "run\0x", "t1"));
 }
 
 #[test]
 fn a_full_reported_folder_reports_with_no_deduplication() {
     let sandbox = Sandbox::new();
     let held = markers(&sandbox, "one");
-    assert!(held.first_report("/r/a.py", "first"));
+    assert!(held.first_report("/r/a.py", "first", "t1"));
     let folder = fs::read_dir(sandbox.path().join("state"))
         .expect("the state folder")
         .map(|entry| entry.expect("an entry").path().join("reported"))
@@ -75,9 +88,9 @@ fn a_full_reported_folder_reports_with_no_deduplication() {
         io::write_file(&folder.join(name), b"").expect("a filler");
     }
 
-    assert!(held.first_report("/r/new.py", "fresh"));
-    assert!(held.first_report("/r/new.py", "fresh"));
-    assert!(!held.first_report("/r/a.py", "first"));
+    assert!(held.first_report("/r/new.py", "fresh", "t1"));
+    assert!(held.first_report("/r/new.py", "fresh", "t1"));
+    assert!(!held.first_report("/r/a.py", "first", "t1"));
 }
 
 #[test]

@@ -14,9 +14,17 @@
   `not_checked` comment row still fails. On this tree the rc3 gate gives no
   findings and passes the health ratchet. The gate self-test gains two rows:
   a 3-line comment run fails the gate, and a bash edit passes it.
+- **A shell-write report of erosion-scan names a finding again after a write
+  changes its file.** The report-once marker of a finding now also holds the
+  sha256 of the file's text, so a later write to the file reports its
+  findings again, and a write to another file does not. A Stop report still
+  names every finding on disk.
 
 ### Fixed
 
+- **erosion-scan reads back a marked root whose path is not UTF-8.** A
+  marker holds the root path's bytes, which the Stop scan read as UTF-8 and
+  dropped otherwise.
 - **CI does less work per push, and the macOS job no longer runs out of
   time.** Main's macOS CI job failed on 2026-11-27 and 2026-11-29: the gate
   self-test ran past its row deadlines, and on 2026-11-29 the job also ran

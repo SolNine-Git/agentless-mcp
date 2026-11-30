@@ -213,7 +213,7 @@ fn the_same_finding_is_reported_once_after_a_write() {
 }
 
 #[test]
-fn a_new_finding_in_a_later_write_is_reported_and_the_old_one_is_not() {
+fn a_later_write_that_changes_the_file_reports_its_old_finding_with_the_new_one() {
     let scene = Scene::new();
     scene.write(LONG_COMMENT);
     scene.post(WRITE);
@@ -224,11 +224,25 @@ fn a_new_finding_in_a_later_write_is_reported_and_the_old_one_is_not() {
     assert_eq!(output.code, 2);
     assert_eq!(
         output.stderr.matches("-line comment").count(),
-        1,
+        2,
         "{}",
         output.stderr
     );
+    assert!(output.stderr.contains("repo/a.py:1:"), "{}", output.stderr);
     assert!(output.stderr.contains("repo/a.py:5:"), "{}", output.stderr);
+}
+
+#[test]
+fn a_write_to_another_file_does_not_report_a_finding_again() {
+    let scene = Scene::new();
+    scene.write(LONG_COMMENT);
+    scene.post(WRITE);
+    scene.sandbox.put("repo/b.py", "y = 2\n");
+
+    let output = scene.post("cat > b.py <<EOF");
+
+    assert_eq!(output, Output::default());
+    assert_eq!(scene.reasons(), ["reported", "clean"]);
 }
 
 #[test]

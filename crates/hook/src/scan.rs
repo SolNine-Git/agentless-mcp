@@ -30,7 +30,7 @@ use prompts::messages::{
 use crate::halt::Halt;
 use crate::search::log::{self, Entry, key};
 use crate::search::write;
-use crate::text::{panic_text, shown};
+use crate::text::{panic_text, sha256_hex, shown};
 use crate::verdict::{self, Fixes};
 use crate::worker::{self, Finished};
 use crate::{ENV_GATE, OFF, Output, modes, payload as erosion_payload};
@@ -128,8 +128,12 @@ struct Hit {
 }
 
 impl Hit {
+    fn file(&self) -> PathBuf {
+        self.root.join(&self.row.finding.path)
+    }
+
     fn absolute(&self) -> String {
-        shown(&self.root.join(&self.row.finding.path))
+        shown(&self.file())
     }
 
     fn named(&self) -> PairFinding {
@@ -404,8 +408,13 @@ fn key_of(row: &PairFinding) -> String {
     }
 }
 
+// A finding reports once for each text of its file, so a write that changes the file reports it
+// again. A file that does not read reports it: a duplicate report is better than a lost one.
 fn fresh(markers: &Markers, hits: Vec<Hit>) -> Vec<Hit> {
-    let new = |hit: &Hit| markers.first_report(&hit.absolute(), &hit.key);
+    let new = |hit: &Hit| match std::fs::read(hit.file()) {
+        Ok(text) => markers.first_report(&hit.absolute(), &hit.key, &sha256_hex(&text)),
+        Err(_) => true,
+    };
     hits.into_iter().filter(new).collect()
 }
 

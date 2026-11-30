@@ -1,8 +1,11 @@
 //! The scan's session state: one exclusive-create file for each root that a shell write touched
 //! and one for each finding already reported. Layout: `agentless_scan/<sha256(session)>/repos/
-//! <sha256(root)>`, which holds the root path, and `.../reported/<sha256(path, NUL, key)>`.
+//! <sha256(root)>`, which holds the root path's bytes, and
+//! `.../reported/<sha256(path, NUL, key, NUL, digest of the file's text)>`.
 
+use std::ffi::OsString;
 use std::fs;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use app::EnvConfig;
@@ -57,18 +60,17 @@ impl Markers {
             .map(|entry| entry.path())
             .filter(|path| state::is_plain_file(path))
             .filter_map(|path| fs::read(path).ok())
-            .filter_map(|bytes| String::from_utf8(bytes).ok())
-            .map(PathBuf::from)
+            .map(|bytes| PathBuf::from(OsString::from_vec(bytes)))
             .filter(|root| root.is_absolute())
             .collect();
         roots.sort();
         roots
     }
 
-    // True when the finding was not reported before, or when the state cannot say: a duplicate
-    // report is better than a lost one.
-    pub(crate) fn first_report(&self, path: &str, key: &str) -> bool {
-        let name = sha256_hex(format!("{path}\0{key}").as_bytes());
+    // True when the finding was not reported before for this text of its file, or when the state
+    // cannot say: a duplicate report is better than a lost one.
+    pub(crate) fn first_report(&self, path: &str, key: &str, digest: &str) -> bool {
+        let name = sha256_hex(format!("{path}\0{key}\0{digest}").as_bytes());
         self.claimed(REPORTED, &name, b"") != Claim::Held
     }
 
