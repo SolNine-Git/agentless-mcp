@@ -274,6 +274,17 @@ fails "4 not_checked" "[not_checked] complexity_delta  crates/kernel/src/broken.
 fails "4b health cannot measure a file" "health --json cannot judge the change: it could not measure 1 files" \
     "${erosion[@]}" "$base"
 
+# 4c. A comment run that the edit adds. Then a bash edit: bash has no rules for docs or
+# suppressions, and that declared gap of comment_delta is no finding.
+violate
+printf '\n// One.\n// Two.\n// Three.\npub fn spoken() {}\n' >>crates/kernel/src/error.rs
+commit
+fails "4c comment_delta" "[warning] comment_delta  crates/kernel/src/error.rs:" "${erosion[@]}" "$base"
+violate
+printf 'true\n' >>scripts/gate-selftest.sh
+commit
+passes "xtask erosion with a bash edit that comment_delta has no rules for" "${erosion[@]}" "$base"
+
 # 5. An expect attribute, an inner allow attribute, each other attribute that
 # suppresses a lint or hides a file, and suppressions.toml entries that do not match.
 # Then an ignore attribute, which turns a test off.

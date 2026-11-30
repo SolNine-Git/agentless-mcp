@@ -321,8 +321,14 @@ async fn the_gate_holds_calls_beyond_its_permits() {
             .recv_timeout(READ_LIMIT)
             .expect("the first call starts");
         wire.send(&find(3)).await;
+        // QUIET bounds the wait for a call that must not start, READ_LIMIT one that must.
+        let wait = if second_starts_early {
+            READ_LIMIT
+        } else {
+            QUIET
+        };
         assert_eq!(
-            started.recv_timeout(QUIET).is_ok(),
+            started.recv_timeout(wait).is_ok(),
             second_starts_early,
             "{permits}"
         );

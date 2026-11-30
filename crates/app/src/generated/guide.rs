@@ -1971,11 +1971,13 @@ pub(crate) const GUIDE: &str = "# agentless-mcp: agent usage guide\n\nThis docum
         findings before this stop:\" and asks for an edit\nof each \
         flagged file, which it names by its absolute path. When more \
         than 300\nfiles changed, the report says how many\nthe scan did \
-        not check. The scan skips a repository whose own git config \
-        sets a\n`filter.*`, `diff.*.textconv` or `diff.*.command` key, \
-        because git diff can run\nthat program. A skipped repository or \
-        an unchecked file logs the run as\n`degraded` in \
-        `AGENTLESS_EROSION_SCAN_LOG`. \
+        not check. A shell-write report names a finding again only \
+        after a\nwrite changes its file, and a stop report names every \
+        finding still on disk.\nThe scan skips a repository whose own \
+        git config sets a\n`filter.*`, `diff.*.textconv` or \
+        `diff.*.command` key, because git diff can run\nthat program. A \
+        skipped repository or an unchecked file logs the run \
+        as\n`degraded` in `AGENTLESS_EROSION_SCAN_LOG`. \
         `AGENTLESS_EROSION_SCAN_IGNORE`\nlists the repository roots \
         that it never scans, and\n`AGENTLESS_EROSION_GATE=off` turns it \
         off.\n\n`boundary_globs` lists the modules that parse foreign \
@@ -2036,7 +2038,7 @@ pub(crate) const SECTIONS: [(&str, usize, usize); 30] = [
     ("lint", 68_560, 99_065),
     ("validate-vote", 99_067, 108_664),
     ("warmup", 108_666, 110_265),
-    ("project-defaults-agentless-mcp-json", 110_267, 115_604),
-    ("token-counting", 115_606, 116_020),
-    ("exit-codes", 116_022, 116_480),
+    ("project-defaults-agentless-mcp-json", 110_267, 115_737),
+    ("token-counting", 115_739, 116_153),
+    ("exit-codes", 116_155, 116_613),
 ];

@@ -2,8 +2,34 @@
 
 ## Unreleased
 
+### Changed
+
+- **CI's erosion gate checks comment_delta, with the 0.11.0rc3 gate binary.**
+  `.github/gate/requirements.txt` pins the 4 rc3 wheels by hash, and
+  `cargo xtask erosion` runs `comment_delta` in a call of its own. That call
+  fails on each row whose severity `FAIL_ON` lists, except a `not_checked`
+  row whose reason is `no_comment_rules`: a language with no rules for a
+  group, such as bash for docs and suppressions, gives one such row for each
+  edited file, and the gate names their count on stderr. Any other
+  `not_checked` comment row still fails. On this tree the rc3 gate gives no
+  findings and passes the health ratchet. The gate self-test gains two rows:
+  a 3-line comment run fails the gate, and a bash edit passes it.
+- **A shell-write report of erosion-scan names a finding again after a write
+  changes its file.** The report-once marker of a finding now also holds the
+  sha256 of the file's text, so a later write to the file reports its
+  findings again, and a write to another file does not. A Stop report still
+  names every finding on disk.
+
 ### Fixed
 
+- **erosion-scan reads back a marked root whose path is not UTF-8.** A
+  marker holds the root path's bytes, which the Stop scan read as UTF-8 and
+  dropped otherwise.
+- **Two tests no longer fail under load or after a killed run.**
+  `io::testing::Tree::new` takes the next name when a directory of an
+  earlier run holds its name (the temporary folder held 89 stale ones), and
+  the two-permit case of the MCP gate test waits the read limit, not 200 ms,
+  for the call that must start.
 - **CI does less work per push, and the macOS job no longer runs out of
   time.** Main's macOS CI job failed on 2026-11-27 and 2026-11-29: the gate
   self-test ran past its row deadlines, and on 2026-11-29 the job also ran

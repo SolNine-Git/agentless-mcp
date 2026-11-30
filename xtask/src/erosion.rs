@@ -9,6 +9,10 @@ use crate::{Failure, process, repo, verdict};
 const BASELINE: &str = "crates/erosion-baseline.json";
 const CHECKS: &str = "complexity_delta,clone_delta,contract_drift";
 const FAIL_ON: &str = "warning,advisory,not_checked";
+// A call of its own: an edited file in a language with no rules for a group gives a not_checked row,
+// a declared gap of the rule table, which the gate does not count.
+const COMMENT_CHECK: &str = "comment_delta";
+const DECLARED_GAP: &str = "no_comment_rules";
 // `lint --fail-on` exits 3 when a finding has a listed severity; 1 and 2 mean the run broke.
 const LINT_GATE_EXIT: i32 = 3;
 // over_threshold counts units above this complexity; a config file in the tree must not move it.
@@ -54,6 +58,41 @@ struct NotMeasured {
 struct Decision {
     problems: Vec<String>,
     write: Option<Figures>,
+}
+
+// The parts of a `lint --json` report that the comment call reads.
+#[derive(Deserialize)]
+struct Report {
+    candidates: Vec<Candidate>,
+}
+
+#[derive(Deserialize)]
+struct Candidate {
+    findings: Vec<Row>,
+}
+
+#[derive(Deserialize)]
+struct Row {
+    check: String,
+    severity: String,
+    location: String,
+    message: String,
+    detail: Option<RowDetail>,
+}
+
+#[derive(Deserialize)]
+struct RowDetail {
+    reason: Option<String>,
+}
+
+impl Row {
+    fn declared_gap(&self) -> bool {
+        let reason = self
+            .detail
+            .as_ref()
+            .and_then(|detail| detail.reason.as_deref());
+        self.severity == "not_checked" && reason == Some(DECLARED_GAP)
+    }
 }
 
 /// Fail when the pinned lint finds anything since the base, or health rises above the lowest committed baseline.
@@ -249,7 +288,9 @@ fn changes(root: &Path, lint_bin: &Path, base: &str) -> Result<Vec<String>, Fail
         eprintln!("xtask: nothing changed since {base}, so lint has nothing to compare");
         return Ok(Vec::new());
     }
-    lint(root, lint_bin, base)
+    let mut problems = lint(root, lint_bin, base)?;
+    problems.extend(comments(root, lint_bin, base)?);
+    Ok(problems)
 }
 
 // git diff, and lint's change set that it builds, skip an edit to a file marked assume-unchanged
@@ -333,6 +374,64 @@ fn lint(root: &Path, lint_bin: &Path, base: &str) -> Result<Vec<String>, Failure
     }
 }
 
+fn comments(root: &Path, lint_bin: &Path, base: &str) -> Result<Vec<String>, Failure> {
+    let mut command = Command::new(lint_bin);
+    command
+        .args([
+            "lint",
+            "--since",
+            base,
+            "--only",
+            COMMENT_CHECK,
+            "--json",
+            "--repo",
+        ])
+        .arg(root);
+    let output = process::run(&mut command, process::GATE_BINARY)?;
+    if !output.status.success() {
+        forward(&output)?;
+        return Err(Failure::Broken(format!(
+            "{} exited with {}",
+            process::label(&command),
+            output.status
+        )));
+    }
+    let report: Report = serde_json::from_slice(&output.stdout).map_err(|error| {
+        let label = process::label(&command);
+        Failure::Broken(format!(
+            "{label} printed a report the gate cannot read: {error}"
+        ))
+    })?;
+    let (problems, gaps) = judged(&report);
+    if gaps > 0 {
+        eprintln!(
+            "xtask: {COMMENT_CHECK} passed over {gaps} {DECLARED_GAP} rows, which the gate does not count"
+        );
+    }
+    Ok(problems)
+}
+
+// The rows of a comment report that fail the gate, in lint's text layout, and the count of declared
+// gaps that it passed over.
+fn judged(report: &Report) -> (Vec<String>, usize) {
+    let rows = report
+        .candidates
+        .iter()
+        .flat_map(|candidate| &candidate.findings);
+    let (gaps, findings): (Vec<&Row>, Vec<&Row>) = rows.partition(|row| row.declared_gap());
+    let failing = findings
+        .into_iter()
+        .filter(|row| FAIL_ON.split(',').any(|severity| severity == row.severity))
+        .map(|row| {
+            format!(
+                "[{}] {}  {}: {}",
+                row.severity, row.check, row.location, row.message
+            )
+        })
+        .collect();
+    (failing, gaps.len())
+}
+
 fn forward(output: &Output) -> Result<(), Failure> {
     std::io::stdout()
         .write_all(&output.stdout)
@@ -396,7 +495,9 @@ impl Complexity {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Figures, Health, hidden_problem, lowest, parse, ratchet, unchanged_since};
+    use super::{
+        Figures, Health, Report, hidden_problem, judged, lowest, parse, ratchet, unchanged_since,
+    };
     use crate::Failure;
     use crate::repo::fixture::{git, scratch};
 
@@ -410,6 +511,40 @@ mod tests {
         over_threshold: 0,
         clone_share: 0.0,
     };
+
+    // The shape of `lint --since <rev> --only comment_delta --json` (0.11.0rc3): a comment run in a
+    // Python file and a bash edit, cut to one row of each kind.
+    const COMMENT_REPORT: &str = r##"{"receipt": {"repo": "/r", "head": "f61a0b93"}, "candidates": [
+        {"id": "45e9a534", "findings": [
+            {"check": "comment_delta", "severity": "warning",
+             "message": "3-line comment; why-comments run 1-2 lines", "path": "m.py", "line": 2,
+             "location": "m.py:2", "evidence": "rule run", "detail": {"rule": "run", "key": "# a"}},
+            {"check": "comment_delta", "severity": "not_checked",
+             "message": "not checked: comment_delta has no docs rules for bash (follow_up)",
+             "path": "run.sh", "line": 0, "location": "run.sh", "evidence": "follow_up",
+             "detail": {"reason": "no_comment_rules", "language": "bash", "group": "docs"}}],
+         "observed": {"comment_keys": []}}]}"##;
+
+    fn comment_report(json: &str) -> Report {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_comment_finding_fails_the_gate_and_a_declared_rule_gap_does_not() {
+        let failing = "[warning] comment_delta  m.py:2: 3-line comment; why-comments run 1-2 lines";
+        assert_eq!(
+            judged(&comment_report(COMMENT_REPORT)),
+            (vec![failing.to_owned()], 1)
+        );
+    }
+
+    #[test]
+    fn a_not_checked_comment_row_for_another_reason_fails_the_gate() {
+        let report = comment_report(&COMMENT_REPORT.replace("no_comment_rules", "unreadable"));
+        let (failing, gaps) = judged(&report);
+        assert_eq!((failing.len(), gaps), (2, 0), "{failing:?}");
+        assert!(failing[1].starts_with("[not_checked] comment_delta  run.sh: "));
+    }
 
     fn flags(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
