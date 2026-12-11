@@ -8,10 +8,10 @@ MCP server.
 ## Install
 
 ```sh
-uv tool install "agentless-mcp==0.11.0rc1"
+uv tool install "agentless-mcp==0.11.0rc3"
 ```
 
-0.11.0rc1 is a pre-release, the first Rust build. Until 0.11.0, a plain
+0.11.0rc3 is a pre-release of the Rust build. Until 0.11.0, a plain
 `uv tool install agentless-mcp` or `uvx agentless-mcp` installs the Python
 build 0.9.1, so name the version to get this one.
 

@@ -45,6 +45,8 @@
   and RUSTSEC-2026-0659. serde, serde_core and serde_derive 1.0.229 to
   1.0.230, and pin-project-lite 0.2.17 to 0.2.19, because those versions
   are yanked. No manifest changed.
+- **The README installs 0.11.0rc3.** It named 0.11.0rc1 as the current
+  pre-release.
 - **erosion-scan reads back a marked root whose path is not UTF-8.** A
   marker holds the root path's bytes, which the Stop scan read as UTF-8 and
   dropped otherwise.
