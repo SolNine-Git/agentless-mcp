@@ -22,6 +22,11 @@
 
 ### Fixed
 
+- **Cargo.lock moves five crates that `cargo deny check` refused.**
+  serde_json 1.0.152 to 1.0.157, for RUSTSEC-2026-0649, RUSTSEC-2026-0650
+  and RUSTSEC-2026-0659. serde, serde_core and serde_derive 1.0.229 to
+  1.0.230, and pin-project-lite 0.2.17 to 0.2.19, because those versions
+  are yanked. No manifest changed.
 - **erosion-scan reads back a marked root whose path is not UTF-8.** A
   marker holds the root path's bytes, which the Stop scan read as UTF-8 and
   dropped otherwise.
