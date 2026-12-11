@@ -70,7 +70,8 @@ impl Sandbox {
         )))
     }
 
-    // One step: write a file, remove one, write a roots file, or make or commit a repository.
+    // One step: write a file, remove one, write a roots file, make or commit a repository, or run
+    // one git command in a folder.
     pub(crate) fn step(&self, step: &[&str]) {
         let place = self.root.join(step[1]);
         match step[0] {
@@ -102,6 +103,7 @@ impl Sandbox {
                 let commit = ["commit", "--quiet", "-m", message];
                 drop(run_git(&place, &commit, &self.vars(), &IDENTITY));
             }
+            "git" => drop(run_git(&place, &step[2..], &self.vars(), &IDENTITY)),
             other => panic!("no fixture step {other}"),
         }
     }

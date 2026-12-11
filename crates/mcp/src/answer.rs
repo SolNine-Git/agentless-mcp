@@ -35,8 +35,7 @@ impl Context<'_> {
         }
     }
 
-    // The text of `view` under the receipt, whose cache field reads as of now. The allowlist holds
-    // each root once, so its length is the count of selectable roots.
+    // The text of `view` under the receipt, whose cache field reads as of now.
     pub(crate) fn rendered(&self, view: &impl View) -> String {
         self.rendered_at(view, None)
     }
@@ -48,9 +47,16 @@ impl Context<'_> {
         let snapshot = self.noted_snapshot();
         let receipt = Receipt::new(&session.repo, &snapshot, &cache)
             .counted_by(&*self.inner.services.counter)
-            .among(self.allowed.len())
+            .among(self.selectable())
             .at_revision(revision);
         render::text(&receipt, view)
+    }
+
+    // The allowlist holds each root once. A linked worktree is one more root a call can select, so
+    // an answer from one always names its repository.
+    fn selectable(&self) -> usize {
+        let listed = self.allowed.contains(&self.session.repo.root);
+        self.allowed.len() + usize::from(!listed)
     }
 
     // The first answer of a client session carries the hook note, when there is one, after the
@@ -124,6 +130,7 @@ fn opened(inner: &Inner, call: &Call, allowed: &[PathBuf]) -> Result<Session, Fa
         launch: inner.launch.as_deref(),
         anchor: &anchor,
         hint: hint.as_deref(),
+        git: &services.git,
     };
     let root = selected(&selection)?;
     let repo = app::Repo::load(services, &root)?;

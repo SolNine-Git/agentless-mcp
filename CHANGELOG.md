@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Added
+
+- **The MCP server serves a linked git worktree of a listed root, with no
+  roots line of its own.** A `repo_root` that is not a listed root is
+  served when it is a folder inside a listed root's folder, that root's
+  `git worktree list` names it and does not mark it prunable, and git in it
+  reports the folder as its top level and the root's common git directory
+  as its own. The answer comes from the worktree's own files and HEAD,
+  uncommitted changes included, under a tag cache of its own. A `.git` file
+  planted in another folder, a worktree outside the root's folder, a
+  worktree whose `.git` names another repository, and a removed worktree
+  are refused. When `git worktree remove` or `git worktree prune` drops the
+  entry, the server stops serving the folder. A call that names such a
+  folder runs up to three git commands, each limited to 2 s, for each
+  listed root whose folder holds it. A listed root runs none. The receipt
+  names the repository of an answer from a worktree, also on a server with
+  one root. The `repo_root` description and the not-allowed refusal say so.
+
 ### Changed
 
 - **CI's erosion gate checks comment_delta, with the 0.11.0rc3 gate binary.**

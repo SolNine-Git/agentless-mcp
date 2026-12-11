@@ -233,19 +233,21 @@ carried identical text, so the migration is the field name and nothing else.
 CLI names come first, with the v2 MCP call in parentheses. Every MCP tool
 takes `repo_root`. The tools/list schemas show it only when the server has
 more than one `--root` or a `--roots-from` file. The CLI defaults it to the
-git root that encloses the current directory, or takes `--repo PATH`. You
-may omit `repo_root` when the server holds one repository. The receipt names
-the repository that answered whenever the server holds more than one root.
-Under stdio, with several roots, the server keeps the one that contains its
-launch directory. With several candidates still left, the refusal lists the
-roots to choose from.
+git root that encloses the current directory, or takes `--repo PATH`. You may
+omit `repo_root` when the server holds one repository. The receipt names the
+repository that answered whenever the server holds more than one root, or the
+answer comes from a linked worktree. Under stdio, with several roots, the
+server keeps the one that contains its launch directory. With several
+candidates still left, the refusal lists the roots to choose from.
 
 `--root` is the confinement boundary. The client cannot widen it. The server
 does not read the roots that a client advertises: only `--root` and
-`--roots-from` name the repositories it may serve. A server started with no
-`--root` and no `--roots-from` serves nothing. `--allow-client-roots` is
-accepted for compatibility and has no effect under stdio. Over HTTP the
-server refuses it at start-up.
+`--roots-from` name the repositories it may serve. A `repo_root` may also
+name a linked git worktree inside a root's folder that the root's repository
+lists. The server answers from the worktree's own files and HEAD, with no
+`--roots-from` line. A server started with no `--root` and no `--roots-from`
+serves nothing. `--allow-client-roots` is accepted for compatibility and has
+no effect under stdio. Over HTTP the server refuses it at start-up.
 
 `--roots-from FILE` is the same allowlist, written one path per line. It is
 the operator-editable half. The server re-reads the file whenever it changes

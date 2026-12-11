@@ -296,7 +296,10 @@ needs no `repo_root`. Otherwise the refusal lists the roots to choose from.
 Over HTTP the launch directory is the service's own, so a server with
 several roots always needs `repo_root`. The tools/list schemas show
 `repo_root` only when the server has more than one `--root` or a
-`--roots-from` file.
+`--roots-from` file. A `repo_root` may also name a linked git worktree
+inside a root's folder. The root's repository must list it, and git in it
+must read that repository. It needs no `--roots-from` line, and it stops
+being served when `git worktree remove` or `git worktree prune` drops it.
 
 The MCP tools are seven intent-shaped surfaces. Four of them fold their
 questions behind an `operation` parameter:
