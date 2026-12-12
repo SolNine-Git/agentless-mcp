@@ -26,7 +26,7 @@
   "listed_and": "{listed} and {name}",
   "path_needs_endpoints": "{tool} operation 'path' needs both source and target: each is a stable id, a qualified name, or a repository-relative file path. Retry naming both ends.",
   "repo_refused_no_roots": "repository refused: this server was started with no roots, so it serves no repositories. Roots come from --root DIR flags and from --roots-from FILE, which lists one repository path per line.",
-  "repo_refused_not_allowed": "repository refused: the requested root is not one of this server's roots. Retry with repo_root set to one of: {roots}",
+  "repo_refused_not_allowed": "repository refused: the requested root is not one of this server's roots, nor a linked git worktree inside one. Retry with repo_root set to one of: {roots}",
   "roots_file_hint": "To serve another repository, append its absolute path as a line in {file}; the file is re-read on the next call, no restart needed.",
   "roots_file_unreadable": "roots file {file} cannot be read: {error}. Refusing rather than serving the stale copy; restore the file, or restart the server without --roots-from.",
   "walk_not_directory": "not a directory: {root}",

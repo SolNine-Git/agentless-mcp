@@ -19,7 +19,7 @@ const PREFIX: &str = "Error calling tool 'search': ";
 const REQUIRED: &str = "repo_root is required: this server holds several repositories and will \
      not guess between them. Retry with repo_root set to one of: ";
 const NOT_ALLOWED: &str = "repository refused: the requested root is not one of this server's \
-     roots. Retry with repo_root set to one of: ";
+     roots, nor a linked git worktree inside one. Retry with repo_root set to one of: ";
 const NO_ROOTS: &str = "no repositories are served: this server was started with no roots. Roots \
      come from --root DIR flags and from --roots-from FILE, which lists one repository path per \
      line. A root advertised by the client can only select among the roots the server is \
@@ -298,6 +298,7 @@ fn a_swapped_root_is_refused_with_the_hint_of_its_selection() {
         launch: None,
         anchor: &anchor,
         hint: hint.as_deref(),
+        git: &inner.services.git,
     };
     let text = failed(inner, "search", unauthorised(&named)).text;
     let want = format!("{PREFIX}{NOT_ALLOWED}<SANDBOX>/one, <SANDBOX>/two{HINT}");
@@ -325,4 +326,102 @@ fn a_root_outside_git_answers_with_its_note() {
     let note = "// note: <SANDBOX>/plain is not inside a git repository: HEAD and dirty count \
                 are unknown";
     assert!(!error && text.lines().nth(1) == Some(note), "{text}");
+}
+
+// `three_repositories` with a detached linked worktree of `one` at `one/.wt/w`, which holds an
+// uncommitted `d.py` that `one` lacks.
+fn with_worktree() -> Sandbox {
+    let sandbox = three_repositories();
+    let added = [
+        "git", "one", "worktree", "add", "--quiet", "--detach", ".wt/w",
+    ];
+    sandbox.step(&added);
+    sandbox.step(&["write", "one/.wt/w/d.py", "def d():\n    return 4\n"]);
+    sandbox
+}
+
+// The head field of an answer's receipt line.
+fn head(text: &str) -> &str {
+    let first = text.lines().next().unwrap_or_default();
+    let rest = first.split("   head: ").nth(1).unwrap_or_default();
+    rest.split_whitespace().next().unwrap_or_default()
+}
+
+// A linked worktree inside a listed root needs no roots line, and answers from its own HEAD and
+// files, an uncommitted file included.
+#[test]
+fn a_linked_worktree_inside_a_listed_root_answers_from_its_own_head_and_files() {
+    let sandbox = with_worktree();
+    sandbox.step(&["commit", "one/.wt/w", "worktree commit"]);
+    sandbox.step(&["write", "one/.wt/w/f.py", "def f():\n    return 6\n"]);
+    sandbox.step(&["write", "one/e.py", "def e():\n    return 5\n"]);
+    let server = sandbox.server(&["one", "two"], &[], None);
+    let worktree = Some("<SANDBOX>/one/.wt/w");
+    assert_case(&sandbox, &server, worktree, &Want::From("one/.wt/w"));
+    let (text, _) = answered(&sandbox, &server, worktree);
+    let (main, _) = answered(&sandbox, &server, Some("<SANDBOX>/one"));
+    assert_ne!(head(&text), head(&main), "{text}\n{main}");
+    for (file, listed) in [("d.py", true), ("f.py", true), ("e.py", false)] {
+        assert_eq!(text.contains(file), listed, "{file}: {text}");
+    }
+}
+
+// A folder is refused unless it is a live linked worktree of a listed root, inside that root's
+// folder, whose git reads the root's repository.
+#[test]
+fn a_folder_that_is_not_a_live_linked_worktree_inside_a_listed_root_is_refused() {
+    let sandbox = with_worktree();
+    let forged = sandbox.placed("gitdir: <SANDBOX>/one/.git/worktrees/w\n");
+    sandbox.step(&["write", "one/forged/.git", &forged]);
+    for (repo, place) in [
+        ("one", "../outside"),
+        ("one/inner", "../.wt/inner"),
+        ("one", ".wt/moved"),
+        ("one", ".wt/gone"),
+    ] {
+        sandbox.step(&["git", repo, "worktree", "add", "--quiet", "--detach", place]);
+    }
+    let locked = [
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        "--lock",
+        ".wt/locked",
+    ];
+    sandbox.step(&[&["git", "one"][..], &locked].concat());
+    let moved = sandbox.placed("gitdir: <SANDBOX>/two/.git\n");
+    sandbox.step(&["write", "one/.wt/moved/.git", &moved]);
+    for remade in ["one/.wt/gone", "one/.wt/locked"] {
+        io::remove_tree(&sandbox.root.join(remade)).expect("a removed worktree");
+        sandbox.step(&["write", &format!("{remade}/a.py"), "x = 1\n"]);
+    }
+    let server = sandbox.server(&["one", "two"], &[], None);
+    let not_allowed = refused(&[NOT_ALLOWED, "<SANDBOX>/one, <SANDBOX>/two"]);
+    for folder in [
+        "one/forged",
+        "outside",
+        "one/.wt/inner",
+        "one/.wt/moved",
+        "one/.wt/gone",
+        "one/.wt/locked",
+        "one/.wt/w/b",
+        "one/.wt/absent",
+    ] {
+        let named = format!("<SANDBOX>/{folder}");
+        assert_case(&sandbox, &server, Some(&named), &not_allowed);
+    }
+}
+
+// A server with one root leaves the repository out of its receipt, and names a linked worktree
+// that answers in place of that root.
+#[test]
+fn a_one_root_server_names_a_linked_worktree_in_its_receipt() {
+    let sandbox = with_worktree();
+    let server = sandbox.server(&["one"], &[], None);
+    let worktree = Some("<SANDBOX>/one/.wt/w");
+    assert_case(&sandbox, &server, worktree, &Want::From("one/.wt/w"));
+    let (text, error) = answered(&sandbox, &server, None);
+    let first = text.lines().next().unwrap_or_default();
+    assert!(!error && !first.contains("   repo: "), "{text}");
 }

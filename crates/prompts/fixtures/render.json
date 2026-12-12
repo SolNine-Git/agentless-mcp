@@ -2041,7 +2041,7 @@
       "arguments": {
         "roots": "/srv/app, /srv/other"
       },
-      "text": "repository refused: the requested root is not one of this server's roots. Retry with repo_root set to one of: /srv/app, /srv/other"
+      "text": "repository refused: the requested root is not one of this server's roots, nor a linked git worktree inside one. Retry with repo_root set to one of: /srv/app, /srv/other"
     },
     "reuse_candidates_compared": {
       "arguments": {},

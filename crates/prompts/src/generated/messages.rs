@@ -2717,7 +2717,8 @@ pub const REPO_REFUSED_NO_ROOTS: &str = "repository refused: this server was sta
 pub const REPO_REFUSED_NOT_ALLOWED: Template<Text> = Template::new(&[
     Piece::Text(
         "repository refused: the requested root is not one of this \
-        server's roots. Retry with repo_root set to one of: ",
+        server's roots, nor a linked git worktree inside one. Retry \
+        with repo_root set to one of: ",
     ),
     Piece::Value(0),
 ]);

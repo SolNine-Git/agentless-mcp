@@ -6,6 +6,7 @@ mod churn;
 mod config;
 mod history;
 mod last_commit;
+mod linked;
 mod run;
 mod snapshot;
 mod toplevel;
@@ -30,6 +31,7 @@ pub use history::{
     SpanQuery,
 };
 pub use last_commit::LastCommit;
+pub use linked::{GitDirs, ListedWorktree};
 pub use run::{Failure, Git, GitOutcome, Unfinished};
 pub use snapshot::{SHORT_SHA_LENGTH, Snapshot};
 pub use toplevel::Toplevel;

@@ -1,6 +1,8 @@
 //! The repositories a server may serve: the `--root` flags, then each `--roots-from` file as it
 //! reads now, and the selection of one call's repository among them.
 
+mod worktree;
+
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
@@ -11,6 +13,7 @@ use std::sync::Mutex;
 
 use app::Services;
 use app::surface::RootCount;
+use git::Git;
 use prompts::messages::{
     REPO_REFUSED_NOT_ALLOWED, ROOTS_FILE_HINT, ROOTS_FILE_UNREADABLE, SERVER_NO_ROOTS,
     SERVER_ROOT_REQUIRED,
@@ -263,10 +266,11 @@ pub(crate) struct Selection<'a> {
     pub(crate) launch: Option<&'a Path>,
     pub(crate) anchor: &'a Anchor,
     pub(crate) hint: Option<&'a str>,
+    pub(crate) git: &'a Git,
 }
 
 // The root a call reads, resolved now: the one it names, or the only root, or the one root that
-// holds the launch directory. The resolved root must be one of the allowed roots.
+// holds the launch directory. It must be an allowed root, or a named linked worktree inside one.
 pub(crate) fn selected(selection: &Selection<'_>) -> Result<PathBuf, Failure> {
     let refused = |message: String| Failure::Refused(hinted(message, selection.hint));
     if selection.allowed.is_empty() {
@@ -280,6 +284,11 @@ pub(crate) fn selected(selection: &Selection<'_>) -> Result<PathBuf, Failure> {
         return authorised(resolved, selection);
     };
     let resolved = resolved(requested, selection.anchor).map_err(Failure::Unplanned)?;
+    if !selection.allowed.contains(&resolved)
+        && worktree::linked(selection.git, &resolved, selection.allowed)?
+    {
+        return Ok(resolved);
+    }
     authorised(resolved, selection)
 }
 

@@ -214,32 +214,35 @@ pub(crate) const GUIDE: &str = "# agentless-mcp: agent usage guide\n\nThis docum
         schemas show it only when the server has\nmore than one \
         `--root` or a `--roots-from` file. The CLI defaults it to \
         the\ngit root that encloses the current directory, or takes \
-        `--repo PATH`. You\nmay omit `repo_root` when the server holds \
-        one repository. The receipt names\nthe repository that answered \
-        whenever the server holds more than one root.\nUnder stdio, \
-        with several roots, the server keeps the one that contains \
-        its\nlaunch directory. With several candidates still left, the \
-        refusal lists the\nroots to choose from.\n\n`--root` is the \
-        confinement boundary. The client cannot widen it. The \
-        server\ndoes not read the roots that a client advertises: only \
-        `--root` and\n`--roots-from` name the repositories it may \
-        serve. A server started with no\n`--root` and no `--roots-from` \
-        serves nothing. `--allow-client-roots` is\naccepted for \
-        compatibility and has no effect under stdio. Over HTTP \
-        the\nserver refuses it at start-up.\n\n`--roots-from FILE` is \
-        the same allowlist, written one path per line. It is\nthe \
-        operator-editable half. The server re-reads the file whenever \
-        it changes\non disk. An appended line therefore enrolls a \
-        repository on the next call,\nand a removed line revokes one, \
-        without a restart. When the server refuses a\ncall and a roots \
-        file is configured, the refusal names the file to append \
-        to.\nThat message is the enrollment path, not a dead end. A \
-        roots file that stops\nbeing readable after startup causes a \
-        loud refusal. The server does not serve\nthe last copy it \
-        managed to load.\n\n### Claude Code specifics\n\nTwo \
-        client-side settings decide whether agents actually reach these \
-        tools.\nFirst, allowlist the seven read tools in \
-        `~/.claude/settings.json` \
+        `--repo PATH`. You may\nomit `repo_root` when the server holds \
+        one repository. The receipt names the\nrepository that answered \
+        whenever the server holds more than one root, or the\nanswer \
+        comes from a linked worktree. Under stdio, with several roots, \
+        the\nserver keeps the one that contains its launch directory. \
+        With several\ncandidates still left, the refusal lists the \
+        roots to choose from.\n\n`--root` is the confinement boundary. \
+        The client cannot widen it. The server\ndoes not read the roots \
+        that a client advertises: only `--root` and\n`--roots-from` \
+        name the repositories it may serve. A `repo_root` may \
+        also\nname a linked git worktree inside a root's folder that \
+        the root's repository\nlists. The server answers from the \
+        worktree's own files and HEAD, with no\n`--roots-from` line. A \
+        server started with no `--root` and no `--roots-from`\nserves \
+        nothing. `--allow-client-roots` is accepted for compatibility \
+        and has\nno effect under stdio. Over HTTP the server refuses it \
+        at start-up.\n\n`--roots-from FILE` is the same allowlist, \
+        written one path per line. It is\nthe operator-editable half. \
+        The server re-reads the file whenever it changes\non disk. An \
+        appended line therefore enrolls a repository on the next \
+        call,\nand a removed line revokes one, without a restart. When \
+        the server refuses a\ncall and a roots file is configured, the \
+        refusal names the file to append to.\nThat message is the \
+        enrollment path, not a dead end. A roots file that stops\nbeing \
+        readable after startup causes a loud refusal. The server does \
+        not serve\nthe last copy it managed to load.\n\n### Claude Code \
+        specifics\n\nTwo client-side settings decide whether agents \
+        actually reach these tools.\nFirst, allowlist the seven read \
+        tools in `~/.claude/settings.json` \
         permissions\n(`mcp__agentless__orient`, \
         `mcp__agentless__graph`, \
         `mcp__agentless__symbols`,\n`mcp__agentless__find_referencing_symbols`, \
@@ -2015,30 +2018,30 @@ pub(crate) const SECTIONS: [(&str, usize, usize); 30] = [
     ("the-funnel-and-where-it-stops", 4_060, 4_893),
     ("stable-ids", 4_895, 6_384),
     ("the-two-surfaces", 6_386, 12_069),
-    ("per-tool-usage", 12_071, 110_265),
-    ("claude-code-specifics", 13_687, 16_226),
-    ("map", 16_228, 26_257),
-    ("tree", 26_259, 26_580),
-    ("skeleton", 26_582, 27_947),
-    ("expand", 27_949, 29_922),
-    ("slice", 29_924, 30_761),
-    ("find-symbol", 30_763, 33_448),
-    ("refs", 33_450, 41_187),
-    ("history", 41_189, 44_022),
-    ("explain", 44_024, 45_999),
-    ("path", 46_001, 49_101),
-    ("cycles", 49_103, 50_608),
-    ("communities", 50_610, 53_133),
-    ("diagram", 53_135, 56_049),
-    ("health", 56_051, 62_329),
-    ("html", 62_331, 63_282),
-    ("resolve-locs", 63_284, 64_099),
-    ("capabilities", 64_101, 65_815),
-    ("index", 65_817, 68_558),
-    ("lint", 68_560, 99_065),
-    ("validate-vote", 99_067, 108_664),
-    ("warmup", 108_666, 110_265),
-    ("project-defaults-agentless-mcp-json", 110_267, 115_737),
-    ("token-counting", 115_739, 116_153),
-    ("exit-codes", 116_155, 116_613),
+    ("per-tool-usage", 12_071, 110_504),
+    ("claude-code-specifics", 13_926, 16_465),
+    ("map", 16_467, 26_496),
+    ("tree", 26_498, 26_819),
+    ("skeleton", 26_821, 28_186),
+    ("expand", 28_188, 30_161),
+    ("slice", 30_163, 31_000),
+    ("find-symbol", 31_002, 33_687),
+    ("refs", 33_689, 41_426),
+    ("history", 41_428, 44_261),
+    ("explain", 44_263, 46_238),
+    ("path", 46_240, 49_340),
+    ("cycles", 49_342, 50_847),
+    ("communities", 50_849, 53_372),
+    ("diagram", 53_374, 56_288),
+    ("health", 56_290, 62_568),
+    ("html", 62_570, 63_521),
+    ("resolve-locs", 63_523, 64_338),
+    ("capabilities", 64_340, 66_054),
+    ("index", 66_056, 68_797),
+    ("lint", 68_799, 99_304),
+    ("validate-vote", 99_306, 108_903),
+    ("warmup", 108_905, 110_504),
+    ("project-defaults-agentless-mcp-json", 110_506, 115_976),
+    ("token-counting", 115_978, 116_392),
+    ("exit-codes", 116_394, 116_852),
 ];

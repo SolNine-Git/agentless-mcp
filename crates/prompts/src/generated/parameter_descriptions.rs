@@ -134,8 +134,9 @@ pub const REFERENCE_LIMIT: &str = "Maximum sites, one per file in turn. Default 
 pub const REFERENCE_TARGET: &str = "Stable id, path::name, path:line, qualified name or name.";
 
 /// The parameter description keyed `repo_root`.
-pub const REPO_ROOT: &str = "Absolute path of one of the server's roots. Omit it to use the root \
-        that holds the launch directory. A refusal lists the roots.";
+pub const REPO_ROOT: &str = "Absolute path of one of the server's roots, or of a linked git \
+        worktree inside one. Omit it to use the root that holds the \
+        launch directory. A refusal lists the roots.";
 
 /// The parameter description keyed `search_context`.
 pub const SEARCH_CONTEXT: &str = "Lines shown before and after each match. Default 0.";
