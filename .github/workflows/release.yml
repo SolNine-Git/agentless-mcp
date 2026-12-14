@@ -1,42 +1,34 @@
 name: Release
 
-# Every push builds every artifact and checks the installed wheels. The release-profile checks run on a
-# pull request, on main and on a v* tag. Only a v* tag uploads to PyPI, and only after every job below
-# passes. The publish job runs in the GitHub environment pypi, which accepts a deployment from a v* tag
-# only and waits for a required reviewer.
+# A v* tag builds and checks every artifact, and after a reviewer approves the deployment to the GitHub
+# environment pypi, it uploads them. A push to main runs the same builds and saves their caches, because
+# a tag sits on a main commit and restores only main's caches. A pull request runs it when it changes
+# the release pipeline. A manual run and a pull request upload nothing.
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/actions/**
+      - packaging/**
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.sha || 'latest' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'latest' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # P1 R-13: the rust job lints and tests the dev profile on two targets. This job covers each wheel
-  # target with the release profile, so a cfg that only a wheel turns on is checked before the build.
-  checks:
-    name: ${{ matrix.target }} / release-profile clippy and tests
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include: &targets
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            image: quay.io/pypa/manylinux_2_34_x86_64@sha256:76d305ac7c79ec42f67fe2039f1cbfaa62fbaaa28138fc5b97edb5c357b9752c # 2026.10.02-1
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-24.04-arm
-            image: quay.io/pypa/manylinux_2_34_aarch64@sha256:b6cc7cd41c97bd7db5ba8ea82b6d16d034487643abd6b46d81cf631bf118b326 # 2026.10.02-1
-          - target: aarch64-apple-darwin
-            runner: macos-15
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
+  # CI lints the dev profile. This job lints the release profile, so a cfg that only a wheel turns on is
+  # checked before the upload.
+  clippy:
+    name: release-profile clippy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -55,43 +47,17 @@ jobs:
               sys.exit(f"profile.release.panic is {release['panic']!r}: the hooks need unwind")
           PY
 
-      - name: Stable toolchain
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: ./.github/actions/rust-setup
         with:
-          cache-bin: "false"
-          prefix-key: v1-release
-          # A run restores only the entries of its own ref and of main, and every entry counts against the
-          # repository's 10 GB limit, so only main saves.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Locked dependencies
-        run: cargo metadata --locked --format-version 1 > /dev/null
-
-      - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
-        with:
-          tool: cargo-nextest@0.9.148
-          fallback: none
-
-      # install-action holds no cargo-insta 1.49.0 binary for aarch64 Linux. A build with the crate's own
-      # lock gives every target the same pinned cargo-insta.
-      - name: cargo-insta
-        run: cargo install --locked cargo-insta@1.49.0
+          cache-key: release-clippy
 
       - name: Clippy with the release profile
         run: cargo clippy --workspace --all-targets --release -- -D warnings
 
-      - name: Tests with the release profile
-        run: cargo insta test --check --workspace --test-runner nextest --disable-nextest-doctest --release
-
-  # The artifact jobs all need this one, so they run on a push only: the push of a pull request's head
-  # already built them.
   notices:
     name: notices
-    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -118,15 +84,27 @@ jobs:
           path: packaging/notices
           if-no-files-found: error
 
+  # Each job builds one wheel, then installs it in a clean environment and runs it. The tag restores the
+  # dependency caches that the pushes to main save.
   wheels:
     name: ${{ matrix.target }} / wheel
     needs: notices
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include: *targets
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            image: quay.io/pypa/manylinux_2_34_x86_64@sha256:76d305ac7c79ec42f67fe2039f1cbfaa62fbaaa28138fc5b97edb5c357b9752c # 2026.10.02-1
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            image: quay.io/pypa/manylinux_2_34_aarch64@sha256:b6cc7cd41c97bd7db5ba8ea82b6d16d034487643abd6b46d81cf631bf118b326 # 2026.10.02-1
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -137,14 +115,31 @@ jobs:
           name: notices
           path: packaging/notices
 
+      # The host toolchain gives rust-cache its key. The Linux build itself runs in the manylinux image,
+      # which reads target/ and the crate registry through the mounts below.
+      - name: Stable toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          cache-bin: "false"
+          prefix-key: v1-wheel
+          key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Linux wheel in the manylinux image
         if: runner.os == 'Linux'
         env:
           IMAGE: ${{ matrix.image }}
-        run: docker run --rm --volume "$GITHUB_WORKSPACE:/io" --workdir /io "$IMAGE" packaging/manylinux.sh /io/dist
+        run: |
+          mkdir -p "$HOME/.cargo/registry" "$HOME/.cargo/git"
+          docker run --rm --volume "$GITHUB_WORKSPACE:/io" --workdir /io \
+            --volume "$HOME/.cargo/registry:/root/.cargo/registry" --volume "$HOME/.cargo/git:/root/.cargo/git" \
+            "$IMAGE" packaging/manylinux.sh /io/dist
+          # The container writes as root. rust-cache prunes and saves these folders as the runner user.
+          sudo chown -R "$(id -u):$(id -g)" target dist "$HOME/.cargo/registry" "$HOME/.cargo/git"
 
       - name: Install uv
-        if: runner.os == 'macOS'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: 0.9.28
@@ -153,7 +148,6 @@ jobs:
       - name: macOS wheel
         if: runner.os == 'macOS'
         run: |
-          rustup toolchain install
           uv venv "$RUNNER_TEMP/build"
           uv pip install --python "$RUNNER_TEMP/build" --no-deps --require-hashes \
             --requirement packaging/build-requirements.txt
@@ -166,39 +160,21 @@ jobs:
           path: dist/*.whl
           if-no-files-found: error
 
-  # Each wheel on a fresh runner of its target, in an environment that holds nothing else.
-  installed:
-    name: ${{ matrix.target }} / installed wheel
-    needs: wheels
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include: *targets
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: wheel-${{ matrix.target }}
-          path: dist
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-        with:
-          version: 0.9.28
-          python-version: "3.13"
-
+      # A push to main only builds, to warm the caches.
       - name: Install the wheel in a clean environment
+        if: github.ref != 'refs/heads/main'
         run: |
           uv venv "$RUNNER_TEMP/venv"
           uv pip install --python "$RUNNER_TEMP/venv" --no-index --no-deps dist/*.whl
 
       - name: Both commands answer and one map call works
+        if: github.ref != 'refs/heads/main'
         run: '"$RUNNER_TEMP/venv/bin/python" packaging/check_wheel.py smoke --bin-dir "$RUNNER_TEMP/venv/bin"'
+
+      # Binds an ephemeral 127.0.0.1 port, so it runs here and not in a unit test.
+      - name: One stdio session and one HTTP session
+        if: github.ref != 'refs/heads/main' && matrix.target == 'x86_64-unknown-linux-gnu'
+        run: '"$RUNNER_TEMP/venv/bin/python" packaging/check_wheel.py e2e --bin-dir "$RUNNER_TEMP/venv/bin"'
 
   # The sdist, then a working wheel from a clean copy of it: a Rust toolchain, the vendored grammar
   # archive, and no network after the crate fetch.
@@ -206,7 +182,7 @@ jobs:
     name: sdist
     needs: notices
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -216,6 +192,16 @@ jobs:
         with:
           name: notices
           path: packaging/notices
+
+      - name: Stable toolchain
+        run: rustup toolchain install
+
+      # The clean copy builds into this checkout's target/, so its third-party crates come from the cache.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          cache-bin: "false"
+          prefix-key: v1-sdist
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
@@ -242,7 +228,7 @@ jobs:
           cd "$clean"/*/
           RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$GITHUB_WORKSPACE/rust-toolchain.toml")"
           export RUSTUP_TOOLCHAIN
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
           # The sdist carries the workspace lock, and cargo prunes it to the sdist's crates. A pruned
           # lock may drop versions but must add none.
           cargo fetch
@@ -273,40 +259,11 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  # Binds an ephemeral 127.0.0.1 port, so it runs here and not in a unit test.
-  end-to-end:
-    name: end-to-end / installed wheel serves stdio and HTTP
-    needs: wheels
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: wheel-x86_64-unknown-linux-gnu
-          path: dist
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-        with:
-          version: 0.9.28
-          python-version: "3.13"
-
-      - name: Install the wheel in a clean environment
-        run: |
-          uv venv "$RUNNER_TEMP/venv"
-          uv pip install --python "$RUNNER_TEMP/venv" --no-index --no-deps dist/*.whl
-
-      - name: One stdio session and one HTTP session
-        run: '"$RUNNER_TEMP/venv/bin/python" packaging/check_wheel.py e2e --bin-dir "$RUNNER_TEMP/venv/bin"'
-
-  # Trusted publishing: PyPI accepts the OIDC token of this workflow file in the environment pypi.
+  # Trusted publishing: PyPI accepts the OIDC token of this workflow file in the environment pypi, which
+  # accepts a deployment from a v* tag only and waits for a required reviewer.
   publish:
     name: upload to PyPI
-    needs: [checks, installed, sdist, end-to-end]
+    needs: [clippy, wheels, sdist]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15

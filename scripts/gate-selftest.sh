@@ -5,10 +5,19 @@
 # the matching gate fails with the matching message. It needs network access:
 # cargo deny checks advisories and yanked crates, violations 11 to 13
 # add crates that cargo fetches, and the hook trigger check installs the dev
-# group that uv.lock holds.
+# group that uv.lock holds. With SELFTEST_SHARD=K (0 to 12) set, it runs only the
+# checks of shard K, so that 13 jobs together run every check once.
 set -euo pipefail
 
 gate_bin=${1:?usage: scripts/gate-selftest.sh PATH-TO-PINNED-AGENTLESS-MCP}
+shard=${SELFTEST_SHARD:-all}
+shards=13
+light_shards=(0 9 10)
+light_count=0
+if [[ $shard != all ]] && ! [[ $shard =~ ^([0-9]|1[0-2])$ ]]; then
+    echo "SELFTEST_SHARD is $shard: it must be a number from 0 to $((shards - 1))" >&2
+    exit 2
+fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(git rev-parse --show-toplevel)
 scratch=$(mktemp -d)
@@ -87,8 +96,47 @@ shown() {
     tail -n "$shown_lines" "$gate_output" | sed 's/^/     | /'
 }
 
+# base_shard NAME: the shard of a base check that builds the workspace, or nothing.
+base_shard() {
+    case "$1" in
+    "xtask ground-truth") echo 1 ;;
+    "xtask public-api") echo 6 ;;
+    "cargo clippy") echo 8 ;;
+    esac
+}
+
+# row_shard ID: the shard of a row that builds the workspace, or nothing. Rows that share a build share a
+# shard, and 25b, 25d, 25e and 7b each rebuild about as much as a first build, so each has its own.
+row_shard() {
+    case "$1" in
+    25c | 25f) echo 1 ;;
+    25a | 25g | 25h) echo 2 ;;
+    25i | 25j) echo 3 ;;
+    25d) echo 4 ;;
+    25e) echo 5 ;;
+    7) echo 7 ;;
+    25b) echo 11 ;;
+    7b) echo 12 ;;
+    esac
+}
+
+# mine NAME: whether this run checks NAME. Every shard calls it for every check in the same order, so
+# the round-robin over the light shards gives each check exactly one shard.
+mine() {
+    local own
+    [[ $shard == all ]] && return 0
+    own=$(base_shard "$1")
+    [[ -n $own ]] || own=$(row_shard "${1%% *}")
+    if [[ -z $own ]]; then
+        own=${light_shards[light_count % ${#light_shards[@]}]}
+        light_count=$((light_count + 1))
+    fi
+    ((own == shard))
+}
+
 passes() {
     local name=$1 status=0 seconds
+    mine "$name" || return 0
     shift
     seconds=$(limit "$@")
     bases=$((bases + 1))
@@ -109,6 +157,7 @@ passes() {
 # fails NAME TEXT COMMAND...: the gate must exit non-zero and print TEXT, a fixed string.
 fails() {
     local name=$1 text=$2 status=0 seconds
+    mine "$name" || return 0
     shift 2
     seconds=$(limit "$@")
     checks=$((checks + 1))
@@ -1412,7 +1461,7 @@ printf '\n#[cfg(hidden)]\npub fn probe() {}\n' >>"$door"
 fails "25e a check-cfg list" "Cargo.toml: unexpected_cfgs has a check-cfg list" cargo xtask ground-truth
 
 if ((failures > 0)); then
-    echo "$failures of $((bases + checks)) checks failed"
+    echo "$failures of $((bases + checks)) checks failed (shard $shard)"
     exit 1
 fi
-echo "the base passes $bases checks, and each of $checks violations fails its gate"
+echo "the base passes $bases checks, and each of $checks violations fails its gate (shard $shard)"

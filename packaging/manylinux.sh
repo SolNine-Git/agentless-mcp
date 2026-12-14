@@ -26,11 +26,14 @@ chmod +x "$work/rustup-init"
 "$work/rustup-init" -y --quiet --profile minimal --default-toolchain none --no-modify-path
 export PATH="$HOME/.cargo/bin:$PATH"
 
+# Before pip: pip builds maturin from source, and its cargo calls under $root would start their own
+# install of the toolchain that rust-toolchain.toml names, which this install then found half done.
+cd "$root"
+rustup toolchain install --no-self-update
+
 /opt/python/cp313-cp313/bin/python -m venv "$work/build"
 "$work/build/bin/pip" install --quiet --no-deps --require-hashes \
     --requirement "$root/packaging/build-requirements.txt"
 
-cd "$root"
-rustup toolchain install --no-self-update
 cd "$root/packaging"
 "$work/build/bin/maturin" build --release --locked --compatibility "$AUDITWHEEL_POLICY" --out "$out"

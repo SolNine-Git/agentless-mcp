@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **CI runs on Linux only, one job per gate, side by side.** CI runs on a
+  pull request and on a push to main, not twice for each push. The tests
+  run in four nextest partitions, the cargo-public-api binary comes from a
+  cache instead of a source build, and the gate self-test runs in 13
+  shards (`SELFTEST_SHARD=0` to `12`), only when the change touches a gate,
+  a policy file or a file that the self-test reads. `CI verdict` collects
+  every job, and it is the one check that branch protection requires.
+- **Release runs on a push to main, on a `v*` tag, on a pull request that
+  changes the release pipeline, and by hand.** A push to main builds the 4
+  wheels, the sdist and the release-profile clippy and saves their caches,
+  so that the tag's builds reuse them. Each wheel job installs and runs its
+  own wheel. The release-profile test matrix is gone: CI tests the dev
+  profile, and the release-profile clippy and the wheel builds compile the
+  release profile.
+- **A release is one commit, "Release X"**, with the dated changelog entry,
+  the version and the lock. AGENTS.md says so.
+
+### Fixed
+
+- **The Linux wheel build installs the Rust toolchain before pip builds
+  maturin.** The maturin source build ran cargo under the repository root,
+  where `rust-toolchain.toml` started a second install of the toolchain,
+  and the tag run of 0.11.0rc4 failed once on the half-installed result.
+
 ## 0.11.0rc4 -- 2026-12-12
 
 ### Added
