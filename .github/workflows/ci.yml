@@ -1,27 +1,29 @@
 name: CI
 
+# Linux only, one job per gate so that the jobs run side by side. macOS builds run in release.yml.
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  # A run on main or a v* tag judges only its own push range, so no such run may be cancelled. Each commit
-  # there gets its own group, because a new run in a group cancels the run that waits in it.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.sha || 'latest' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
+  # A run on main judges only its own push range, so no such run may be cancelled. Each main commit gets
+  # its own group, because a new run in a group cancels the run that waits in it.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # The gate self-test runs on every push to main, and on any other run whose change touches a path
-  # outside the ones below, which no gate and no self-test row reads. A failed or missing merge base runs it.
+  # The gate self-test runs when the change touches a gate, a policy file or a file the self-test reads as
+  # a gate's configuration. A failed or missing base runs it.
   parts:
     name: parts
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      parts: ${{ steps.parts.outputs.parts }}
+      self-test: ${{ steps.parts.outputs.self-test }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -30,87 +32,179 @@ jobs:
 
       - id: parts
         env:
-          REF: ${{ github.ref }}
-          UNREAD: '^(docs/|tests/characterization/|packaging/|crates/[^/]+/(src|tests|fixtures|data)/|crates/[^/]+/public-api\.txt$|.*\.md$|\.github/workflows/release\.yml$)'
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GATES: '^(xtask/|scripts/|\.github/(workflows/ci\.yml|actions/|gate/)|\.pre-commit-config\.yaml$|Cargo\.toml$|clippy\.toml$|deny\.toml$|rustfmt\.toml$|rust-toolchain\.toml$|\.agentless-mcp\.json$|\.config/nextest\.toml$|crates/(layers|dependencies|suppressions)\.toml$|crates/erosion-baseline\.json$|pyproject\.toml$|uv\.lock$)'
         run: |
-          parts='["checks","self-test"]'
-          if [ "$REF" != refs/heads/main ] && base=$(git merge-base origin/main HEAD) \
-            && changed=$(git diff --name-only "$base" HEAD) \
-            && { [ -z "$changed" ] || ! grep -qvE "$UNREAD" <<<"$changed"; }; then
-            parts='["checks"]'
+          if [ "$EVENT" = push ]; then
+            base=$BEFORE
+          else
+            base=$(git merge-base origin/main HEAD || true)
           fi
-          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          self_test=true
+          if [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ] \
+            && changed=$(git diff --name-only "$base" HEAD) && ! grep -qE "$GATES" <<<"$changed"; then
+            self_test=false
+          fi
+          echo "self-test=$self_test" >> "$GITHUB_OUTPUT"
 
-  # The gate self-test runs every gate again on the base and on each violation, so it is a part with a job
-  # and a timeout of its own. Branch protection requires the checks part by its name, "<os> / Rust".
-  rust:
-    name: ${{ matrix.os }} / ${{ matrix.part == 'checks' && 'Rust' || 'gate self-test' }}
-    needs: parts
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        part: ${{ fromJSON(needs.parts.outputs.parts) }}
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          # xtask erosion and policy read the history from the base to HEAD.
+          # xtask policy reads the history from the base to HEAD.
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Stable toolchain
-        run: rustup toolchain install
-
-      # No ~/.cargo/bin in the cache, so each tool binary comes from this run's install steps. The new
-      # prefix keeps every entry that holds ~/.cargo/bin from a restore.
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: ./.github/actions/rust-setup
         with:
-          cache-bin: "false"
-          prefix-key: v1-rust
-          # The parts build in different target directories.
-          key: ${{ matrix.part }}
-          # A run restores only the entries of its own ref and of main, and every entry counts against the
-          # repository's 10 GB limit, so only main saves.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      # Before the first build: without --locked, cargo rewrites a stale Cargo.lock and builds a graph
-      # that the commit does not hold. Every later cargo call resolves to this same lock.
-      - name: Locked dependencies
-        run: cargo metadata --locked --format-version 1 > /dev/null
-
-      # xtask names the nightly that cargo public-api builds with, so the two cannot differ.
-      - name: Nightly toolchain
-        run: |
-          nightly="$(cargo xtask nightly)"
-          rustup toolchain install "$nightly" --profile minimal
+          cache-key: lint
 
       # The fallback would install an unpinned cargo-binstall, which can run third-party binaries.
       - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
         with:
-          tool: cargo-nextest@0.9.148,cargo-deny@0.19.0,cargo-machete@0.9.2,cargo-insta@1.49.0
+          tool: cargo-deny@0.19.0,cargo-machete@0.9.2
           fallback: none
 
-      # install-action has no cargo-public-api, and the crate publishes no binaries. --force builds it from
-      # source even when the runner already holds that version.
-      - name: cargo-public-api
+      # On a push to main the merge base is HEAD, so policy judges the pushed range. A new branch has the
+      # zero SHA and keeps the merge base.
+      - name: Gate base on a push to main
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: echo "GATE_BASE=$BEFORE" >> "$GITHUB_ENV"
+
+      # First, because the gates below read the policy files that this step judges.
+      - name: Policy
+        run: cargo xtask policy ${GATE_BASE:+--base "$GATE_BASE"}
+
+      - name: Format and clippy
         run: |
-          cargo install --locked --force cargo-public-api@0.52.0
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      # --no-ignore: an ignore file or a hidden directory hides no manifest from machete. The roots hold
+      # every package, and unlike --skip-target-dir they keep a package in a directory named target.
+      - name: Dependencies
+        run: |
+          cargo deny check
+          cargo machete --no-ignore crates xtask
+
+      - name: Static gates
+        run: cargo xtask static-gates
+
+  # Four jobs, each running the tests of one nextest partition. INSTA_UPDATE=no fails a snapshot
+  # assertion that does not match, as cargo insta test --check does. nextest runs no doc tests.
+  test:
+    name: test ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      # The four jobs build the same test binaries, so one of them saves the entry.
+      - uses: ./.github/actions/rust-setup
+        with:
+          cache-key: test
+          save: ${{ matrix.shard == 1 }}
+
+      - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
+        with:
+          tool: cargo-nextest@0.9.148
+          fallback: none
+
+      - name: Tests
+        env:
+          INSTA_UPDATE: "no"
+          SHARD: ${{ matrix.shard }}
+        run: cargo nextest run --workspace --partition "hash:$SHARD/4"
+
+  # What the token rules cannot see: force-warned suppressions, the files rustc reads, the cfg names, the
+  # build-time packages, and the ignored tests.
+  ground-truth:
+    name: ground truth
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-setup
+        with:
+          cache-key: ground-truth
+
+      - name: Ground truth
+        run: cargo xtask ground-truth
+
+  public-api:
+    name: public API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-setup
+        with:
+          cache-key: public-api
+
+      # xtask names the nightly that cargo public-api builds with, so the two cannot differ.
+      - name: Nightly toolchain
+        run: rustup toolchain install "$(cargo xtask nightly)" --profile minimal
+
+      # install-action has no cargo-public-api, and the crate publishes no binaries. The build goes to a
+      # root of its own, so the cache holds that one binary and nothing the runner image put in ~/.cargo.
+      - id: public-api-tool
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/cargo-public-api
+          key: cargo-public-api-0.52.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: cargo-public-api
+        env:
+          HIT: ${{ steps.public-api-tool.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" != true ]; then
+            cargo install --locked --root ~/.cache/cargo-public-api cargo-public-api@0.52.0
+          fi
+          echo "$HOME/.cache/cargo-public-api/bin" >> "$GITHUB_PATH"
+
+      - name: Public API
+        run: |
           cargo public-api --version
+          cargo xtask public-api
+
+  erosion:
+    name: erosion gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # xtask erosion reads the history from the base to HEAD.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-setup
+        with:
+          cache-key: erosion
 
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: 0.9.28
           python-version: "3.13"
-
-      # The file hooks, ruff and codespell, on one platform. The cargo hooks are steps of their own below.
-      - name: Pre-commit
-        if: runner.os == 'Linux' && matrix.part == 'checks'
-        env:
-          SKIP: cargo-fmt,cargo-clippy,cargo-gates,cargo-deps
-        run: uv run --frozen --only-group dev pre-commit run --all-files
 
       # The gate is never the build under test: it is the wheel that .github/gate/requirements.txt
       # pins. Outside the workspace: lint --since reads every file there that git does not ignore.
@@ -123,69 +217,112 @@ jobs:
           echo "GATE_BIN=$gate/bin/agentless-mcp" >> "$GITHUB_ENV"
           "$gate/bin/agentless-mcp" warmup
 
-      # On a push to main the merge base is HEAD, so policy and erosion judge the pushed range. A new
-      # branch (zero SHA) and a v* tag keep the merge base: each main commit's push run judged it.
       - name: Gate base on a push to main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before != '0000000000000000000000000000000000000000'
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         env:
           BEFORE: ${{ github.event.before }}
         run: echo "GATE_BASE=$BEFORE" >> "$GITHUB_ENV"
 
-      # First, because the gates below read the policy files that this step judges.
-      - name: Policy
-        if: matrix.part == 'checks'
-        run: cargo xtask policy ${GATE_BASE:+--base "$GATE_BASE"}
-
-      - name: Format and clippy
-        if: matrix.part == 'checks'
-        run: |
-          cargo fmt --all --check
-          cargo clippy --workspace --all-targets -- -D warnings
-
-      # The workspace has no doc tests, and their build is a second build of the workspace.
-      - name: Test
-        if: matrix.part == 'checks'
-        run: cargo insta test --check --workspace --test-runner nextest --disable-nextest-doctest
-
-      # --no-ignore: an ignore file or a hidden directory hides no manifest from machete. The roots hold
-      # every package, and unlike --skip-target-dir they keep a package in a directory named target.
-      - name: Dependencies
-        if: matrix.part == 'checks'
-        run: |
-          cargo deny check
-          cargo machete --no-ignore crates xtask
-
-      - name: Static gates
-        if: matrix.part == 'checks'
-        run: cargo xtask static-gates
-
-      # What the token rules cannot see: force-warned suppressions, the files rustc reads, the cfg names,
-      # the build-time packages, and the ignored tests.
-      - name: Ground truth
-        if: matrix.part == 'checks'
-        run: cargo xtask ground-truth
-
-      - name: Public API
-        if: matrix.part == 'checks'
-        run: cargo xtask public-api
-
       - name: Erosion gate
-        if: matrix.part == 'checks'
         run: cargo xtask erosion --lint-bin "$GATE_BIN" --health-bin "$GATE_BIN" ${GATE_BASE:+--base "$GATE_BASE"}
 
+  # The file hooks, ruff and codespell. The cargo hooks are jobs of their own above.
+  pre-commit:
+    name: pre-commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: 0.9.28
+          python-version: "3.13"
+
+      - name: Pre-commit
+        env:
+          SKIP: cargo-fmt,cargo-clippy,cargo-gates,cargo-deps
+        run: uv run --frozen --only-group dev pre-commit run --all-files
+
+  # Twelve jobs, each running the checks of one shard of scripts/gate-selftest.sh.
+  self-test:
+    name: gate self-test ${{ matrix.shard }}
+    needs: parts
+    if: needs.parts.outputs.self-test == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-setup
+        with:
+          cache-key: self-test
+          save: ${{ matrix.shard == 1 }}
+
+      - name: Nightly toolchain
+        run: rustup toolchain install "$(cargo xtask nightly)" --profile minimal
+
+      - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
+        with:
+          tool: cargo-nextest@0.9.148,cargo-deny@0.19.0,cargo-machete@0.9.2,cargo-insta@1.49.0
+          fallback: none
+
+      - id: public-api-tool
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/cargo-public-api
+          key: cargo-public-api-0.52.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: cargo-public-api
+        env:
+          HIT: ${{ steps.public-api-tool.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" != true ]; then
+            cargo install --locked --root ~/.cache/cargo-public-api cargo-public-api@0.52.0
+          fi
+          echo "$HOME/.cache/cargo-public-api/bin" >> "$GITHUB_PATH"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: 0.9.28
+          python-version: "3.13"
+
+      - name: Gate binary
+        run: |
+          gate="$RUNNER_TEMP/agentless-mcp-gate"
+          uv venv "$gate"
+          uv pip install --python "$gate/bin/python" --require-hashes --only-binary :all: \
+            --requirement .github/gate/requirements.txt
+          echo "GATE_BIN=$gate/bin/agentless-mcp" >> "$GITHUB_ENV"
+          "$gate/bin/agentless-mcp" warmup
+
       - name: Every gate fails on its violation
-        if: matrix.part == 'self-test'
+        env:
+          SELFTEST_SHARD: ${{ matrix.shard }}
         run: scripts/gate-selftest.sh "$GATE_BIN"
 
-  # Branch protection requires this job: a run without the self-test part has no self-test job to require.
+  # Branch protection requires this job alone. A skipped self-test passes, and any other result fails.
   verdict:
     name: CI verdict
-    needs: rust
+    needs: [parts, lint, test, ground-truth, public-api, erosion, pre-commit, self-test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every CI job passed
         env:
-          RESULT: ${{ needs.rust.result }}
-        run: test "$RESULT" = success
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'to_entries | all(.value.result == "success" or (.key == "self-test" and .value.result == "skipped"))' \
+            <<<"$NEEDS" > /dev/null

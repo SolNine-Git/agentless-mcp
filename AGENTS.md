@@ -22,15 +22,16 @@ cargo xtask erosion --lint-bin "$gate" --health-bin "$gate"
 uv run pre-commit run --all-files         # file hooks, ruff, codespell, commit-stage cargo hooks
 ```
 
-CI's rust job runs these cargo commands in this order, on Linux and macOS.
+CI runs these commands on Linux, one job per gate, side by side. It splits
+the tests over four nextest partitions, and `release.yml` builds on macOS.
 Run them before you call a change done. `uv run pre-commit run --all-files
 --hook-stage pre-push` runs the pre-push hooks: ruff over the whole tree,
 the tests, ground-truth, public-api, erosion and policy. A change to `xtask/`, a manifest, a policy
 file, `.pre-commit-config.yaml` or `.github/workflows/ci.yml` also needs
 `scripts/gate-selftest.sh "$gate"`, which proves that every gate fails on its
-own violation. CI runs it on every push to main, and on any other run whose
-change touches a path outside the list that the `parts` job in
-`.github/workflows/ci.yml` names. `cargo xtask` with no task lists every task.
+own violation. CI runs it in 12 shards (`SELFTEST_SHARD=0` to `11`) when the
+change touches a path that the `GATES` pattern of the `parts` job in
+`.github/workflows/ci.yml` matches. `cargo xtask` with no task lists every task.
 
 Never silence a linter. Fix the code it points at. `crates/suppressions.toml`
 lists each approved suppression, and `cargo xtask static-gates` refuses any
@@ -95,18 +96,20 @@ Two rules from that document prevent the integrity incidents it records:
 
 ## Releases
 
-A release takes two commits on its branch: "Prepare X" (the changelog entry,
-the version in the root `Cargo.toml` under `[workspace.package]`, and
-`Cargo.lock`), then "Release X: date the changelog" once CI is green. Cargo
-writes a pre-release as `0.11.0-rc.1`, and maturin publishes it as
-`0.11.0rc1`. The pull request merges with a merge commit, and a lightweight
-tag `vX` goes on the merge.
+A release takes one commit on its branch, "Release X": the changelog entry
+with its date, the version in the root `Cargo.toml` under
+`[workspace.package]`, and `Cargo.lock`. Cargo writes a pre-release as
+`0.11.0-rc.1`, and maturin publishes it as `0.11.0rc1`. The pull request
+merges with a merge commit once CI passes, and a lightweight tag `vX` goes on
+the merge.
 
-Every push runs `.github/workflows/release.yml`. It builds the 4 wheels and
-the sdist with maturin from `packaging/`, and checks the installed wheels. Its
-release-profile checks run on a pull request, on main and on a `v*` tag, not
-on a push to another branch. On a `v*` tag, its `publish` job then waits
-until a reviewer approves the deployment to the GitHub environment `pypi`.
+`.github/workflows/release.yml` runs on each push to main, on a `v*` tag, on
+a pull request that changes the release pipeline, and by hand. It builds the
+4 wheels and the sdist with maturin from `packaging/`, and lints the release
+profile. A push to main only builds, so that the tag restores warm caches.
+The other runs also install and run each wheel. On a `v*` tag, its `publish`
+job then waits until a reviewer approves the deployment to the GitHub
+environment `pypi`.
 The job uploads by trusted publishing: PyPI accepts the workflow's OIDC
 token, and no API token is used. A release is the tag plus the PyPI upload.
 There are no GitHub releases. After the upload, install the release with

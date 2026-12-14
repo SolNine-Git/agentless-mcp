@@ -1,0 +1,32 @@
+name: Rust setup
+description: The toolchain that rust-toolchain.toml names, a rust-cache entry, and the locked dependency graph.
+
+inputs:
+  cache-key:
+    description: The rust-cache key of the job's build. Jobs that build different things need different keys.
+    required: true
+  save:
+    description: Whether this job saves its cache entry on main.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Stable toolchain
+      shell: bash
+      run: rustup toolchain install
+
+    # No ~/.cargo/bin in the cache, so each tool binary comes from this run's install steps. A run restores
+    # only the entries of its own ref and of main, and each entry counts against the 10 GB limit.
+    - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      with:
+        cache-bin: "false"
+        prefix-key: v1-rust
+        key: ${{ inputs.cache-key }}
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save == 'true' }}
+
+    # Before the first build: without --locked, cargo rewrites a stale Cargo.lock and builds a graph that
+    # the commit does not hold.
+    - name: Locked dependencies
+      shell: bash
+      run: cargo metadata --locked --format-version 1 > /dev/null
