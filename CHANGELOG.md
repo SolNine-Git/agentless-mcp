@@ -18,6 +18,10 @@
   own wheel. The release-profile test matrix is gone: CI tests the dev
   profile, and the release-profile clippy and the wheel builds compile the
   release profile.
+- **The x86_64 macOS wheel builds on the Apple-silicon runner**, with the
+  `x86_64-apple-darwin` target, and Rosetta runs its install check in an
+  x86_64 Python. On the Intel runner, the same cold wheel step took 287 s
+  and 663 s in two runs of pull request 84.
 - **A release is one commit, "Release X"**, with the dated changelog entry,
   the version and the lock. AGENTS.md says so.
 
