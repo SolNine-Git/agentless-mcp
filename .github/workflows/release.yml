@@ -109,6 +109,14 @@ jobs:
             runner: macos-15
             check-python: cpython-3.13-macos-x86_64-none
     steps:
+      # The pull overlaps the steps up to the build, and docker run waits for it. The redirect frees the
+      # step's output pipes, so the step ends while the pull goes on.
+      - name: Start the manylinux image pull
+        if: runner.os == 'Linux'
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker pull --quiet "$IMAGE" > /dev/null 2>&1 &
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
