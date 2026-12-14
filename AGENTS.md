@@ -29,7 +29,7 @@ Run them before you call a change done. `uv run pre-commit run --all-files
 the tests, ground-truth, public-api, erosion and policy. A change to `xtask/`, a manifest, a policy
 file, `.pre-commit-config.yaml` or `.github/workflows/ci.yml` also needs
 `scripts/gate-selftest.sh "$gate"`, which proves that every gate fails on its
-own violation. CI runs it in 12 shards (`SELFTEST_SHARD=0` to `11`) when the
+own violation. CI runs it in 13 shards (`SELFTEST_SHARD=0` to `12`) when the
 change touches a path that the `GATES` pattern of the `parts` job in
 `.github/workflows/ci.yml` matches. `cargo xtask` with no task lists every task.
 

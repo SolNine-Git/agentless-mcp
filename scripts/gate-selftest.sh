@@ -5,16 +5,16 @@
 # the matching gate fails with the matching message. It needs network access:
 # cargo deny checks advisories and yanked crates, violations 11 to 13
 # add crates that cargo fetches, and the hook trigger check installs the dev
-# group that uv.lock holds. With SELFTEST_SHARD=K (0 to 11) set, it runs only the
-# checks of shard K, so that 12 jobs together run every check once.
+# group that uv.lock holds. With SELFTEST_SHARD=K (0 to 12) set, it runs only the
+# checks of shard K, so that 13 jobs together run every check once.
 set -euo pipefail
 
 gate_bin=${1:?usage: scripts/gate-selftest.sh PATH-TO-PINNED-AGENTLESS-MCP}
 shard=${SELFTEST_SHARD:-all}
-shards=12
-light_shards=(0 8 9 10 11)
+shards=13
+light_shards=(0 9 10)
 light_count=0
-if [[ $shard != all ]] && ! [[ $shard =~ ^([0-9]|1[01])$ ]]; then
+if [[ $shard != all ]] && ! [[ $shard =~ ^([0-9]|1[0-2])$ ]]; then
     echo "SELFTEST_SHARD is $shard: it must be a number from 0 to $((shards - 1))" >&2
     exit 2
 fi
@@ -96,18 +96,27 @@ shown() {
     tail -n "$shown_lines" "$gate_output" | sed 's/^/     | /'
 }
 
-# build_shard NAME: the shard of a check that builds the workspace, or nothing. Checks that share a
-# build share a shard. Rows 25d and 25e change the workspace lints, so each rebuilds everything.
-build_shard() {
+# base_shard NAME: the shard of a base check that builds the workspace, or nothing.
+base_shard() {
     case "$1" in
-    "xtask ground-truth" | "25b "* | "25c "* | "25f "*) echo 1 ;;
-    "25a "* | "25g "* | "25h "*) echo 2 ;;
-    "25i "* | "25j "*) echo 3 ;;
-    "25d "*) echo 4 ;;
-    "25e "*) echo 5 ;;
-    "xtask public-api" | "7b "*) echo 6 ;;
-    "7 "*) echo 7 ;;
+    "xtask ground-truth") echo 1 ;;
+    "xtask public-api") echo 6 ;;
     "cargo clippy") echo 8 ;;
+    esac
+}
+
+# row_shard ID: the shard of a row that builds the workspace, or nothing. Rows that share a build share a
+# shard, and 25b, 25d, 25e and 7b each rebuild about as much as a first build, so each has its own.
+row_shard() {
+    case "$1" in
+    25c | 25f) echo 1 ;;
+    25a | 25g | 25h) echo 2 ;;
+    25i | 25j) echo 3 ;;
+    25d) echo 4 ;;
+    25e) echo 5 ;;
+    7) echo 7 ;;
+    25b) echo 11 ;;
+    7b) echo 12 ;;
     esac
 }
 
@@ -116,7 +125,8 @@ build_shard() {
 mine() {
     local own
     [[ $shard == all ]] && return 0
-    own=$(build_shard "$1")
+    own=$(base_shard "$1")
+    [[ -n $own ]] || own=$(row_shard "${1%% *}")
     if [[ -z $own ]]; then
         own=${light_shards[light_count % ${#light_shards[@]}]}
         light_count=$((light_count + 1))

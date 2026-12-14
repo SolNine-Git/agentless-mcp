@@ -143,6 +143,11 @@ jobs:
         with:
           cache-key: ground-truth
 
+      # The ignored-test check lists the tests with cargo nextest list.
+      - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
+        with:
+          tool: cargo-nextest@0.9.148
+
       - name: Ground truth
         run: cargo xtask ground-truth
 
@@ -247,7 +252,8 @@ jobs:
           SKIP: cargo-fmt,cargo-clippy,cargo-gates,cargo-deps
         run: uv run --frozen --only-group dev pre-commit run --all-files
 
-  # Twelve jobs, each running the checks of one shard of scripts/gate-selftest.sh.
+  # Thirteen jobs, each running the checks of one shard of scripts/gate-selftest.sh. Shards 6, 7 and 12
+  # run the public-api checks, the only ones that need nightly and cargo-public-api.
   self-test:
     name: gate self-test ${{ matrix.shard }}
     needs: parts
@@ -257,18 +263,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        include:
+          - shard: 6
+            public-api: true
+          - shard: 7
+            public-api: true
+          - shard: 12
+            public-api: true
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
+      # The nightly builds of the public-api shards keep a cache of their own.
       - uses: ./.github/actions/rust-setup
         with:
-          cache-key: self-test
-          save: ${{ matrix.shard == 1 }}
+          cache-key: ${{ matrix.public-api && 'self-test-nightly' || 'self-test' }}
+          save: ${{ matrix.shard == 1 || matrix.shard == 6 }}
 
       - name: Nightly toolchain
+        if: matrix.public-api
         run: rustup toolchain install "$(cargo xtask nightly)" --profile minimal
 
       - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
@@ -277,12 +292,14 @@ jobs:
           fallback: none
 
       - id: public-api-tool
+        if: matrix.public-api
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/cargo-public-api
           key: cargo-public-api-0.52.0-${{ runner.os }}-${{ runner.arch }}
 
       - name: cargo-public-api
+        if: matrix.public-api
         env:
           HIT: ${{ steps.public-api-tool.outputs.cache-hit }}
         run: |

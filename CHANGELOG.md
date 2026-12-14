@@ -7,8 +7,8 @@
 - **CI runs on Linux only, one job per gate, side by side.** CI runs on a
   pull request and on a push to main, not twice for each push. The tests
   run in four nextest partitions, the cargo-public-api binary comes from a
-  cache instead of a source build, and the gate self-test runs in 12
-  shards (`SELFTEST_SHARD=0` to `11`), only when the change touches a gate,
+  cache instead of a source build, and the gate self-test runs in 13
+  shards (`SELFTEST_SHARD=0` to `12`), only when the change touches a gate,
   a policy file or a file that the self-test reads. `CI verdict` collects
   every job, and it is the one check that branch protection requires.
 - **Release runs on a push to main, on a `v*` tag, on a pull request that

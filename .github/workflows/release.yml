@@ -84,8 +84,8 @@ jobs:
           path: packaging/notices
           if-no-files-found: error
 
-  # Each job builds one wheel, then installs it in a clean environment and runs it. The tag's tree is
-  # the tree of a main commit, so with the workspace crates in the cache the tag's build compiles little.
+  # Each job builds one wheel, then installs it in a clean environment and runs it. The tag restores the
+  # dependency caches that the pushes to main save.
   wheels:
     name: ${{ matrix.target }} / wheel
     needs: notices
@@ -125,7 +125,6 @@ jobs:
           cache-bin: "false"
           prefix-key: v1-wheel
           key: ${{ matrix.target }}
-          cache-workspace-crates: "true"
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Linux wheel in the manylinux image
